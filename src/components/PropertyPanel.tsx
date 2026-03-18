@@ -1,0 +1,163 @@
+
+import React, { useState, useEffect } from 'react';
+
+interface PropertyPanelProps {
+  selectedObject: any;
+  onUpdate: (props: any) => void;
+  onClose: () => void;
+}
+
+const InputField = ({ label, value, prop, type = "number", step = 1, min = 0, onChange }: any) => (
+  <div className="mb-2">
+    <label className="form-label small fw-bold mb-0 text-secondary" style={{ fontSize: '0.7rem' }}>{label}</label>
+    <input 
+      type={type} 
+      step={step}
+      min={min}
+      className="form-control form-control-sm shadow-none" 
+      value={value ?? ''} 
+      onChange={(e) => onChange(prop, type === "number" ? parseFloat(e.target.value) : e.target.value)} 
+      style={{ fontSize: '0.8rem' }}
+    />
+  </div>
+);
+
+const PropertyPanel: React.FC<PropertyPanelProps> = ({ selectedObject, onUpdate, onClose }) => {
+  // Local state to prevent focus loss during App-level re-renders
+  const [localValues, setLocalValues] = useState<any>(null);
+
+  useEffect(() => {
+    if (selectedObject) {
+      setLocalValues(selectedObject);
+    }
+  }, [selectedObject]);
+
+  if (!selectedObject || !localValues) return null;
+
+  const handleInputChange = (prop: string, val: any) => {
+    const updated = { ...localValues, [prop]: val };
+    setLocalValues(updated);
+    onUpdate({ [prop]: val });
+  };
+
+  return (
+    <div className="position-absolute shadow-lg bg-white border rounded-3 p-3" 
+         style={{ top: '80px', right: '20px', width: '260px', zIndex: 1100, maxHeight: 'calc(100% - 100px)', overflowY: 'auto' }}>
+      <div className="d-flex justify-content-between align-items-center border-bottom pb-2 mb-3">
+        <h6 className="fw-bold m-0 text-uppercase small"><i className="bi bi-sliders me-2"></i>Propriétés</h6>
+        <button className="btn-close" style={{ fontSize: '0.7rem' }} onClick={onClose}></button>
+      </div>
+      
+      {/* GEOMETRY */}
+      <div className="row g-2 mb-3">
+          <div className="col-6"><InputField onChange={handleInputChange} label="X (Pos)" value={localValues.left} prop="left" /></div>
+          <div className="col-6"><InputField onChange={handleInputChange} label="Y (Pos)" value={localValues.top} prop="top" /></div>
+          <div className="col-6"><InputField onChange={handleInputChange} label="Largeur" value={localValues.width} prop="width" /></div>
+          <div className="col-6"><InputField onChange={handleInputChange} label="Hauteur" value={localValues.height} prop="height" /></div>
+          <div className="col-6"><InputField onChange={handleInputChange} label="Rotation (°)" value={localValues.angle} prop="angle" step={5} /></div>
+          {localValues.type === 'rect' && (
+             <div className="col-6"><InputField onChange={handleInputChange} label="Arrondi (px)" value={localValues.rx} prop="rx" min={0} /></div>
+          )}
+      </div>
+
+      <hr className="my-3 opacity-10" />
+
+      {/* STYLE & OPACITY */}
+      <h6 className="small fw-bold text-muted mb-2" style={{ fontSize: '0.7rem' }}>APPARENCE</h6>
+      
+      {localValues.type === 'i-text' && (
+          <div className="mb-2">
+              <label className="form-label small fw-bold mb-0 text-secondary" style={{ fontSize: '0.7rem' }}>Police</label>
+              <select 
+                className="form-select form-select-sm shadow-none" 
+                value={localValues.fontFamily} 
+                onChange={(e) => handleInputChange('fontFamily', e.target.value)}
+                style={{ fontSize: '0.8rem' }}
+              >
+                  <option value="Ubuntu">Ubuntu</option>
+                  <option value="Viga">Viga</option>
+                  <option value="Arial">Arial</option>
+                  <option value="Times New Roman">Times New Roman</option>
+                  <option value="Comic Sans MS">Comic Sans MS</option>
+              </select>
+          </div>
+      )}
+
+      {localValues.type === 'image' && (
+          <div className="form-check form-switch mb-2">
+              <input className="form-check-input" type="checkbox" id="circularSwitch" 
+                     checked={localValues.isCircular ?? true} 
+                     onChange={(e) => handleInputChange('isCircular', e.target.checked)} />
+              <label className="form-check-label small fw-bold" htmlFor="circularSwitch" style={{ fontSize: '0.7rem' }}>Image Circulaire</label>
+          </div>
+      )}
+
+      <div className="mb-3">
+          <label className="form-label small fw-bold mb-0 text-secondary" style={{ fontSize: '0.7rem' }}>Opacité ({Math.round((localValues.opacity || 1) * 100)}%)</label>
+          <input 
+            type="range" 
+            className="form-range" 
+            min="0" max="1" step="0.05" 
+            value={localValues.opacity ?? 1} 
+            onChange={(e) => handleInputChange('opacity', parseFloat(e.target.value))} 
+          />
+      </div>
+
+      <div className="row g-2 mb-2">
+          <div className="col-6">
+              <label className="form-label small fw-bold mb-0 text-secondary" style={{ fontSize: '0.7rem' }}>Fond</label>
+              <input type="color" className="form-control form-control-sm form-control-color w-100" 
+                     value={localValues.fill === 'transparent' ? '#ffffff' : (localValues.fill || '#000000')} 
+                     onChange={(e) => handleInputChange('fill', e.target.value)} />
+          </div>
+          <div className="col-6">
+              <label className="form-label small fw-bold mb-0 text-secondary" style={{ fontSize: '0.7rem' }}>Bordure</label>
+              <input type="color" className="form-control form-control-sm form-control-color w-100" 
+                     value={localValues.stroke || '#000000'} 
+                     onChange={(e) => handleInputChange('stroke', e.target.value)} />
+          </div>
+      </div>
+      {localValues.data?.type === 'arrow' && (
+          <>
+          <div className="mb-2">
+              <label className="form-label small fw-bold mb-0 text-secondary" style={{ fontSize: '0.7rem' }}>Type de pointe</label>
+              <select 
+                className="form-select form-select-sm shadow-none" 
+                value={localValues.data?.endMarker || 'arrow'} 
+                onChange={(e) => handleInputChange('endMarker', e.target.value)}
+                style={{ fontSize: '0.8rem' }}
+              >
+                  <option value="none">Aucune</option>
+                  <option value="arrow">Flèche</option>
+                  <option value="circle">Point rond</option>
+              </select>
+          </div>
+          <InputField onChange={handleInputChange} label="Taille de la pointe" value={localValues.data?.markerSize || 18} prop="markerSize" min={1} />
+          </>
+      )}
+      <InputField onChange={handleInputChange} label={localValues.data?.type === 'arrow' ? "Épaisseur du trait" : "Épaisseur bordure"} value={localValues.strokeWidth} prop="strokeWidth" min={0} />
+
+      <hr className="my-3 opacity-10" />
+
+      {/* SHADOW */}
+      <div className="form-check form-switch mb-2">
+          <input className="form-check-input" type="checkbox" id="shadowSwitch" 
+                 checked={localValues.shadow?.enabled} 
+                 onChange={(e) => handleInputChange('shadowEnabled', e.target.checked)} />
+          <label className="form-check-label small fw-bold" htmlFor="shadowSwitch" style={{ fontSize: '0.7rem' }}>Ombre portée</label>
+      </div>
+      
+      {localValues.shadow?.enabled && (
+          <div className="bg-light p-2 rounded border mb-2">
+              <InputField onChange={handleInputChange} label="Flou (Blur)" value={localValues.shadow.blur} prop="shadowBlur" />
+              <div className="row g-2">
+                  <div className="col-6"><InputField onChange={handleInputChange} label="X offset" value={localValues.shadow.offsetX} prop="shadowOffsetX" /></div>
+                  <div className="col-6"><InputField onChange={handleInputChange} label="Y offset" value={localValues.shadow.offsetY} prop="shadowOffsetY" /></div>
+              </div>
+          </div>
+      )}
+    </div>
+  );
+};
+
+export default PropertyPanel;
