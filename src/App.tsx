@@ -160,9 +160,9 @@ const App: React.FC = () => {
     return Array.from(urls);
   }, [appState.sheets, modalOpen]);
 
-  const handleSave = () => {
+  const handleSave = async () => {
     const state = appState.getCurrentStateSnapshot();
-    saveProject(state, appState.projectTitle);
+    await saveProject(state, appState.projectTitle);
   };
 
   const handleLoad = async (file: File) => {
