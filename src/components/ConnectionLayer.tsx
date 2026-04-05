@@ -9,13 +9,14 @@ interface ConnectionLayerProps {
   height: number;
   isEditable?: boolean;
   onRemoveConnection?: (sourceId: string, targetId: string) => void;
+  onToggleLockConnection?: (sourceId: string, targetId: string, startSide: string, endSide: string) => void;
   tempConnection?: {
       start: { x: number, y: number };
       end: { x: number, y: number };
   } | null;
 }
 
-const ConnectionLayer: React.FC<ConnectionLayerProps> = ({ cards, width, height, isEditable = true, onRemoveConnection, tempConnection }) => {
+const ConnectionLayer: React.FC<ConnectionLayerProps> = ({ cards, width, height, isEditable = true, onRemoveConnection, onToggleLockConnection, tempConnection }) => {
   const getRect = (card: CardData) => {
       const baseDims = CARD_DIMENSIONS[card.size];
       const actualWidth = card.customWidth || baseDims.width;
@@ -53,19 +54,38 @@ const ConnectionLayer: React.FC<ConnectionLayerProps> = ({ cards, width, height,
           let path = "";
           let midPoint = { x: 0, y: 0 };
 
-          const deltaX = t.cx - s.cx;
-          const deltaY = t.cy - s.cy;
-          const isSameRow = Math.abs(deltaY) < (s.h/2 + t.h/2 - 10); 
+          let isSameRow = false;
+          let currentStartSide = '';
+          let currentEndSide = '';
+
+          const lockedInfo = sourceCard.lockedConnections?.[targetId];
+
+          if (lockedInfo) {
+              isSameRow = (lockedInfo.startSide === 'right' || lockedInfo.startSide === 'left');
+              currentStartSide = lockedInfo.startSide;
+              currentEndSide = lockedInfo.endSide;
+          } else {
+              const deltaX = t.cx - s.cx;
+              const deltaY = t.cy - s.cy;
+              isSameRow = Math.abs(deltaY) < (s.h/2 + t.h/2 - 10); 
+              if (isSameRow) {
+                  currentStartSide = deltaX > 0 ? 'right' : 'left';
+                  currentEndSide = deltaX > 0 ? 'left' : 'right';
+              } else {
+                  currentStartSide = deltaY > 0 ? 'bottom' : 'top';
+                  currentEndSide = deltaY > 0 ? 'top' : 'bottom';
+              }
+          }
 
           if (isSameRow) {
-              const startX = deltaX > 0 ? s.x + s.w : s.x;
-              const endX = deltaX > 0 ? t.x : t.x + t.w;
+              const startX = currentStartSide === 'right' ? s.x + s.w : s.x;
+              const endX = currentEndSide === 'left' ? t.x : t.x + t.w;
               const midX = (startX + endX) / 2;
               path = `M ${startX} ${s.cy} L ${midX} ${s.cy} L ${midX} ${t.cy} L ${endX} ${t.cy}`;
               midPoint = { x: midX, y: (s.cy + t.cy) / 2 };
           } else {
-              const startY = deltaY > 0 ? s.y + s.h : s.y;
-              const endY = deltaY > 0 ? t.y : t.y + t.h;
+              const startY = currentStartSide === 'bottom' ? s.y + s.h : s.y;
+              const endY = currentEndSide === 'top' ? t.y : t.y + t.h;
               const midY = (startY + endY) / 2;
               path = `M ${s.cx} ${startY} L ${s.cx} ${midY} L ${t.cx} ${midY} L ${t.cx} ${endY}`;
               midPoint = { x: (s.cx + t.cx) / 2, y: midY };
@@ -97,13 +117,14 @@ const ConnectionLayer: React.FC<ConnectionLayerProps> = ({ cards, width, height,
                 style={{ pointerEvents: 'none' }}
               />
               
-              {/* Delete Button - Always visible in edit mode */}
+              {/* Delete and Lock Buttons - Always visible in edit mode */}
               {isEditable && (
                   <g style={{ 
                       pointerEvents: 'auto'
                   }}>
+                      {/* Delete Button */}
                       <circle 
-                        cx={midPoint.x} 
+                        cx={midPoint.x - 14} 
                         cy={midPoint.y} 
                         r="12" 
                         fill="#dc3545" 
@@ -116,7 +137,7 @@ const ConnectionLayer: React.FC<ConnectionLayerProps> = ({ cards, width, height,
                         }}
                       />
                       <text 
-                        x={midPoint.x} 
+                        x={midPoint.x - 14} 
                         y={midPoint.y + 4} 
                         textAnchor="middle" 
                         fill="white" 
@@ -125,6 +146,31 @@ const ConnectionLayer: React.FC<ConnectionLayerProps> = ({ cards, width, height,
                         style={{ pointerEvents: 'none' }}
                       >
                         ×
+                      </text>
+
+                      {/* Lock Button */}
+                      <circle 
+                        cx={midPoint.x + 14} 
+                        cy={midPoint.y} 
+                        r="12" 
+                        fill={lockedInfo ? "#198754" : "#6c757d"} 
+                        stroke="#fff"
+                        strokeWidth="2"
+                        style={{ cursor: 'pointer' }}
+                        onClick={(e) => {
+                            e.stopPropagation();
+                            onToggleLockConnection?.(sourceCard.id, targetId, currentStartSide, currentEndSide);
+                        }}
+                      />
+                      <text 
+                        x={midPoint.x + 14} 
+                        y={midPoint.y + 4} 
+                        textAnchor="middle" 
+                        fill="white" 
+                        fontSize="12" 
+                        style={{ pointerEvents: 'none' }}
+                      >
+                        {lockedInfo ? "🔒" : "🔓"}
                       </text>
                   </g>
               )}

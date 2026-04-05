@@ -1,3 +1,4 @@
+
 import React, { useState, useRef, useEffect } from 'react';
 import { v4 as uuidv4 } from 'uuid';
 
@@ -7,6 +8,7 @@ import PropertyPanel from './components/PropertyPanel';
 import ImagePickerModal from './components/ImagePickerModal';
 import FabricBoard from './components/FabricBoard';
 import CardNode from './components/CardNode';
+import CardPropertyPanel from './components/CardPropertyPanel';
 import ConnectionLayer from './components/ConnectionLayer';
 import FloatingText from './components/FloatingText';
 import FabricConnectionHandles from './components/FabricConnectionHandles';
@@ -14,8 +16,8 @@ import TermsModal from './components/TermsModal';
 import { Position, AppState, ShapeType, PaperType } from './types';
 import { saveProject, loadProject } from './services/storageService';
 import { exportToPdf, exportToPng } from './services/exportService';
-import { snapToGrid } from './utils/geometry';
-import { addShapeToCanvas, addImageToCanvas, toggleImageCircularClip, updateGroupMarkers } from './utils/fabricShapes';
+import { snapToGrid, getFabricBorderIntersection } from './utils/geometry';
+import { addShapeToCanvas, addImageToCanvas, toggleImageCircularClip, updateGroupMarkers, applyImageFill } from './utils/fabricShapes';
 import { useAppState } from './hooks/useAppState';
 
 const App: React.FC = () => {
@@ -25,12 +27,16 @@ const App: React.FC = () => {
   // Transient State
   const [isDrawingMode, setIsDrawingMode] = useState(false);
   const [brushColor, setBrushColor] = useState('#000000');
-  const [strokeWidth, setStrokeWidth] = useState(3);
+  const [strokeWidth, setBrushStrokeWidth] = useState(3);
 
   const [selectedFabricData, setSelectedFabricData] = useState<Record<string, unknown> | null>(null);
+  const [hoveredFabricData, setHoveredFabricData] = useState<any>(null);
+  const [showPropertyPanel, setShowPropertyPanel] = useState(false);
+  const [showCardPropertyPanel, setShowCardPropertyPanel] = useState(false);
   const [modalOpen, setModalOpen] = useState(false);
-  const [pickerMode, setPickerMode] = useState<'card' | 'shape' | 'logo'>('card');
+  const [pickerMode, setPickerMode] = useState<'card' | 'shape' | 'logo' | 'shape-bg'>('card');
   const [activeCardForImage, setActiveCardForImage] = useState<string | null>(null);
+  const [activeFabricObjectForImage, setActiveFabricObjectForImage] = useState<string | null>(null);
 
   const [tempConnection, setTempConnection] = useState<{ start: Position, end: Position } | null>(null);
   const [connectStartId, setConnectStartId] = useState<string | null>(null);
@@ -49,8 +55,20 @@ const App: React.FC = () => {
     return () => window.removeEventListener('resize', handleResize);
   }, []);
 
+  // Effect: Auto-exit fullscreen when returning to edit mode
+  useEffect(() => {
+    if (appState.viewMode === 'edit' && document.fullscreenElement) {
+      document.exitFullscreen().catch(err => console.error("Error exiting fullscreen:", err));
+    }
+  }, [appState.viewMode]);
+
   // Effect: Load Fabric when Active Sheet changes
   useEffect(() => {
+    const fabric = (window as any).fabric;
+    if (fabric && fabric.Object) {
+      fabric.Object.prototype.strokeUniform = true;
+    }
+
     if (!fabricCanvasRef.current) return;
 
     fabricCanvasRef.current.clear();
@@ -65,7 +83,83 @@ const App: React.FC = () => {
     }
   }, [appState.activeSheetId]);
 
+  // Effect: Suppression avec la touche "Suppr"
+  useEffect(() => {
+    const handleKeyDown = (e: KeyboardEvent) => {
+      const activeEl = document.activeElement;
+      const isInput = activeEl && (activeEl.tagName === 'INPUT' || activeEl.tagName === 'TEXTAREA' || (activeEl as HTMLElement).isContentEditable);
+
+      if (!isInput && (e.key === 'Delete' || e.key === 'Backspace')) {
+        const isWhiteboardActive = appState.viewMode === 'edit' && appState.editSubMode === 'whiteboard';
+        const isCardsActive = appState.viewMode === 'edit' && appState.editSubMode === 'cards';
+
+        if (isWhiteboardActive) {
+          if (fabricCanvasRef.current) {
+            const activeObjects = fabricCanvasRef.current.getActiveObjects();
+            if (activeObjects && activeObjects.length > 0) {
+              appState.saveToHistory();
+              fabricCanvasRef.current.remove(...activeObjects);
+              fabricCanvasRef.current.discardActiveObject().renderAll();
+              appState.saveFabricToCurrentSheet();
+            }
+          }
+        } else if (isCardsActive) {
+          if (activeCardId) {
+            appState.saveToHistory();
+            appState.updateCurrentCards(prev => prev.filter(card => card.id !== activeCardId).map(card => {
+              const locked = { ...card.lockedConnections };
+              delete locked[activeCardId];
+              return { ...card, connections: card.connections.filter(tid => tid !== activeCardId), lockedConnections: locked };
+            }));
+            setActiveCardId(null);
+          } else if (activeLabelId) {
+            appState.saveToHistory();
+            appState.updateCurrentLabels(prev => prev.filter(lbl => lbl.id !== activeLabelId));
+            setActiveLabelId(null);
+          }
+        }
+      }
+    };
+
+    window.addEventListener('keydown', handleKeyDown);
+    return () => window.removeEventListener('keydown', handleKeyDown);
+  }, [appState.viewMode, appState.editSubMode, activeCardId, activeLabelId]);
+
   // Handlers
+  const projectImageUrls = React.useMemo(() => {
+    const urls = new Set<string>();
+    appState.sheets.forEach(sheet => {
+      sheet.cards?.forEach(card => { if (card.imageUrl) urls.add(card.imageUrl); });
+      if (sheet.canvasState && typeof sheet.canvasState === 'object') {
+        const objects = (sheet.canvasState as any).objects || [];
+        objects.forEach((obj: any) => {
+          if (obj.type === 'image' && obj.src) urls.add(obj.src);
+          // Handle images inside groups
+          if (obj.type === 'group' && obj.objects) {
+            obj.objects.forEach((inner: any) => { if (inner.type === 'image' && inner.src) urls.add(inner.src); });
+          }
+        });
+      }
+    });
+    if (fabricCanvasRef.current) {
+      fabricCanvasRef.current.getObjects().forEach((obj: any) => {
+        if (obj.type === 'image') {
+          const src = obj.getSrc();
+          if (src) urls.add(src);
+        }
+        if (obj.type === 'group') {
+          obj.getObjects().forEach((inner: any) => {
+            if (inner.type === 'image') {
+              const src = inner.getSrc();
+              if (src) urls.add(src);
+            }
+          });
+        }
+      });
+    }
+    return Array.from(urls);
+  }, [appState.sheets, modalOpen]);
+
   const handleSave = () => {
     const state = appState.getCurrentStateSnapshot();
     saveProject(state, appState.projectTitle);
@@ -160,6 +254,34 @@ const App: React.FC = () => {
     }
   };
 
+  const handleMoveLayer = (action: 'front' | 'back' | 'forward' | 'backward') => {
+    const canvas = fabricCanvasRef.current;
+    if (!canvas) return;
+    const active = canvas.getActiveObject();
+    if (active) {
+      appState.saveToHistory();
+      switch (action) {
+        case 'front': active.bringToFront(); break;
+        case 'back': active.sendToBack(); break;
+        case 'forward': active.bringForward(); break;
+        case 'backward': active.sendBackwards(); break;
+      }
+      canvas.requestRenderAll();
+      appState.saveFabricToCurrentSheet();
+    }
+  };
+
+  const handleDuplicateCard = (id: string) => {
+    appState.saveToHistory();
+    const original = appState.cards.find(x => x.id === id);
+    if (original) {
+      const newId = uuidv4();
+      appState.updateCurrentCards(prev => [...prev, { ...JSON.parse(JSON.stringify(original)), id: newId, position: { x: original.position.x + 20, y: original.position.y + 20 }, connections: [] }]);
+      setActiveCardId(newId);
+      setShowCardPropertyPanel(false);
+    }
+  }
+
   const handleConnectStart = (id: string, e: React.MouseEvent) => {
     const container = document.getElementById('canvas-container');
     if (!container) return;
@@ -169,12 +291,55 @@ const App: React.FC = () => {
     setTempConnection({ start: pos, end: pos });
   };
 
+  const handleToggleLockConnection = (sourceId: string, targetId: string, currentStartSide: string, currentEndSide: string) => {
+    appState.saveToHistory();
+    appState.updateCurrentCards(prev => prev.map(c => {
+      if (c.id === sourceId) {
+        const locked = { ...(c.lockedConnections || {}) };
+        if (locked[targetId]) {
+          delete locked[targetId]; // Unlock
+        } else {
+          locked[targetId] = { startSide: currentStartSide, endSide: currentEndSide }; // Lock
+        }
+        return { ...c, lockedConnections: locked };
+      }
+      return c;
+    }));
+  };
+
   const handleConnectMove = (e: React.MouseEvent) => {
     if (!connectStartId || !tempConnection) return;
     const container = document.getElementById('canvas-container');
     if (!container) return;
     const rect = container.getBoundingClientRect();
-    setTempConnection({ ...tempConnection, end: { x: e.clientX - rect.left, y: e.clientY - rect.top } });
+    const pos = { x: e.clientX - rect.left, y: e.clientY - rect.top };
+    setTempConnection({ ...tempConnection, end: pos });
+
+    // Target detection for Whiteboard shapes
+    if (fabricCanvasRef.current) {
+      const canvas = fabricCanvasRef.current;
+      // Use native event for findTarget
+      const target = canvas.findTarget(e.nativeEvent, false);
+      if (target && target.id && target.id !== connectStartId && target.type !== 'group' && target.type !== 'connection' && !target.isConnection) {
+        // Check if this is truly a shape (not a line/arrow)
+        const type = target.data?.type || target.type;
+        if (['rect', 'circle', 'triangle', 'image'].includes(type)) {
+          // If hover changed, update state for handles
+          if (!hoveredFabricData || hoveredFabricData.id !== target.id) {
+            setHoveredFabricData({
+              id: target.id,
+              type: target.type,
+              oCoords: target.oCoords,
+              count: 1
+            });
+          }
+        } else {
+          setHoveredFabricData(null);
+        }
+      } else {
+        setHoveredFabricData(null);
+      }
+    }
   };
 
   const handleConnectEnd = (targetId: string, isFabricTarget: boolean = false) => {
@@ -192,13 +357,21 @@ const App: React.FC = () => {
             // Connect centers
             const c1 = startObj.getCenterPoint();
             const c2 = endObj.getCenterPoint();
+            const pStart = getFabricBorderIntersection(startObj, c2);
+            const pEnd = getFabricBorderIntersection(endObj, c1);
 
             // @ts-ignore
-            const line = new (window as any).fabric.Line([c1.x, c1.y, c2.x, c2.y], {
+            const line = new (window as any).fabric.Line([pStart.x, pStart.y, pEnd.x, pEnd.y], {
               stroke: '#212529',
               strokeWidth: 3,
-              selectable: false,
-              evented: false,
+              selectable: true,
+              evented: true,
+              hasControls: false,
+              lockMovementX: true,
+              lockMovementY: true,
+              padding: 10,
+              selectionLineWidth: 5,
+              hoverCursor: 'pointer',
               id: uuidv4(),
               fromId: startObj.id,
               toId: endObj.id,
@@ -217,6 +390,7 @@ const App: React.FC = () => {
     }
     setConnectStartId(null);
     setTempConnection(null);
+    setHoveredFabricData(null);
   };
 
   const handleCanvasMouseUp = (e: React.MouseEvent) => {
@@ -242,7 +416,13 @@ const App: React.FC = () => {
     if (props.width !== undefined) active.scaleToWidth(props.width);
     if (props.height !== undefined) active.scaleToHeight(props.height);
     if (props.angle !== undefined) active.set('angle', props.angle);
-    if (props.rx !== undefined) { active.set('rx', props.rx); active.set('ry', props.rx); }
+    if (props.rx !== undefined) {
+      active.set('rx', props.rx);
+      active.set('ry', props.rx);
+      if (active.type === 'image' && !(active.data?.isCircular)) {
+        toggleImageCircularClip(active, false);
+      }
+    }
     if (props.opacity !== undefined) active.set('opacity', props.opacity);
     if (props.fill !== undefined) active.set('fill', props.fill);
     if (props.stroke !== undefined) {
@@ -285,17 +465,49 @@ const App: React.FC = () => {
       toggleImageCircularClip(active, props.isCircular as boolean);
     }
     if (props.shadowEnabled !== undefined) {
-      // @ts-ignore
-      active.set('shadow', props.shadowEnabled ? new (window as any).fabric.Shadow(selectedFabricData.shadow) : null);
+      if (props.shadowEnabled) {
+        const shadowParams = {
+          color: selectedFabricData.shadow?.color || 'rgba(0,0,0,0.3)',
+          blur: selectedFabricData.shadow?.blur || 10,
+          offsetX: selectedFabricData.shadow?.offsetX || 5,
+          offsetY: selectedFabricData.shadow?.offsetY || 5
+        };
+        // @ts-ignore
+        active.set('shadow', new (window as any).fabric.Shadow(shadowParams));
+      } else {
+        active.set('shadow', null);
+      }
     }
+    
     if (active.shadow) {
-      if (props.shadowBlur !== undefined) active.shadow.blur = props.shadowBlur;
-      if (props.shadowOffsetX !== undefined) active.shadow.offsetX = props.shadowOffsetX;
-      if (props.shadowOffsetY !== undefined) active.shadow.offsetY = props.shadowOffsetY;
+      if (props.shadowBlur !== undefined) active.shadow.blur = props.shadowBlur as number;
+      if (props.shadowOffsetX !== undefined) active.shadow.offsetX = props.shadowOffsetX as number;
+      if (props.shadowOffsetY !== undefined) active.shadow.offsetY = props.shadowOffsetY as number;
     }
+    
     active.setCoords();
     canvas.requestRenderAll();
-    setSelectedFabricData({ ...selectedFabricData, ...props });
+
+    // Prepare updated state, merging shadow properties into the nested shadow object
+    const updatedState = { ...selectedFabricData, ...props };
+    if (props.shadowEnabled !== undefined || props.shadowBlur !== undefined || props.shadowOffsetX !== undefined || props.shadowOffsetY !== undefined) {
+      updatedState.shadow = {
+        ...(selectedFabricData.shadow || { color: 'rgba(0,0,0,0.3)', blur: 10, offsetX: 5, offsetY: 5, enabled: false }),
+        ...(props.shadowEnabled !== undefined ? { enabled: props.shadowEnabled } : {}),
+        ...(props.shadowBlur !== undefined ? { blur: props.shadowBlur as number } : {}),
+        ...(props.shadowOffsetX !== undefined ? { offsetX: props.shadowOffsetX as number } : {}),
+        ...(props.shadowOffsetY !== undefined ? { offsetY: props.shadowOffsetY as number } : {})
+      };
+    }
+
+    // Cleanup BG Image if fill color is set to a string (hex)
+    if (typeof props.fill === 'string') {
+      if (active.data) delete active.data.bgImageUrl;
+      active.off('scaling');
+      active.off('modified');
+    }
+    
+    setSelectedFabricData(updatedState);
   };
 
   const isCardsActive = appState.viewMode === 'edit' && appState.editSubMode === 'cards';
@@ -317,11 +529,52 @@ const App: React.FC = () => {
     if (scaleRatio > 1.5) scaleRatio = 1.5;
   }
 
+  const handleSelectImage = (url: string) => {
+    if (pickerMode === 'card' && activeCardForImage) {
+      appState.saveToHistory();
+      appState.updateCurrentCards(prev => prev.map(c => c.id === activeCardForImage ? { ...c, imageUrl: url } : c));
+      setActiveCardForImage(null);
+    } else if (pickerMode === 'shape-bg') {
+      const canvas = fabricCanvasRef.current;
+      if (canvas && canvas.getActiveObject()) {
+        appState.saveToHistory();
+        applyImageFill(canvas, canvas.getActiveObject(), url);
+      }
+    } else if (pickerMode === 'shape') {
+      if (activeFabricObjectForImage) {
+        appState.saveToHistory();
+        const canvas = fabricCanvasRef.current;
+        if (canvas) {
+          // @ts-ignore
+          const obj = canvas.getObjects().find((o: any) => o.get ? o.get('id') === activeFabricObjectForImage : o.id === activeFabricObjectForImage);
+          if (obj) {
+            obj.setSrc(url, () => {
+              canvas.renderAll();
+              appState.saveFabricToCurrentSheet();
+            }, { crossOrigin: 'anonymous' });
+          }
+        }
+        setActiveFabricObjectForImage(null);
+      } else {
+        appState.saveToHistory();
+        addImageToCanvas(fabricCanvasRef.current, url);
+      }
+    } else if (pickerMode === 'logo') {
+      appState.setLogoSettings((prev: any) => ({ ...prev, url }));
+    }
+    setModalOpen(false);
+  };
+
   return (
     <div className={`d-flex flex-column h-100 ${isVisualizeMode ? 'overflow-hidden' : ''}`} onMouseMove={handleConnectMove} onMouseUp={handleCanvasMouseUp}>
       <Toolbar
         projectTitle={appState.projectTitle} onTitleChange={appState.setProjectTitle}
-        onAddCard={() => { appState.saveToHistory(); appState.updateCurrentCards(prev => [...prev, { id: uuidv4(), title: 'Action', hasTitle: true, size: 'small', aspectRatio: '1:1', borderWidth: 2, position: { x: 100, y: 100 }, connections: [] }]); }}
+        onAddCard={() => {
+          appState.saveToHistory();
+          const newId = uuidv4();
+          appState.updateCurrentCards(prev => [...prev, { id: newId, title: 'Action', hasTitle: true, size: 'small', aspectRatio: '1:1', borderWidth: 2, position: { x: 100, y: 100 }, connections: [] }]);
+          setActiveCardId(newId);
+        }}
         onSave={handleSave}
         onOpen={handleLoad}
         onExportPdf={() => exportToPdf('canvas-container', appState.paperSettings, appState.projectTitle)}
@@ -342,13 +595,15 @@ const App: React.FC = () => {
         logoSettings={appState.logoSettings}
         onToggleLogoVisibility={() => { appState.saveToHistory(); appState.setLogoSettings({ ...appState.logoSettings, visible: !appState.logoSettings.visible }) }}
         onPickLogo={() => { setPickerMode('logo'); setModalOpen(true); }}
+        onLogoUpload={(url) => { appState.saveToHistory(); appState.setLogoSettings({ ...appState.logoSettings, url }); }}
+        onLogoLinkChange={(linkUrl) => { appState.setLogoSettings({ ...appState.logoSettings, linkUrl }); }}
       />
 
       <div className="d-flex flex-grow-1 overflow-hidden position-relative">
         <div className={`flex-grow-1 p-4 d-flex justify-content-center ${isVisualizeMode ? 'align-items-center overflow-hidden' : 'align-items-start overflow-auto'}`}>
           <div
             id="canvas-container"
-            className="canvas-container-bg position-relative shadow"
+            className={`${isVisualizeMode ? 'bg-white' : 'canvas-container-bg'} position-relative shadow`}
             style={{
               width: appState.paperSettings.width,
               height: appState.paperSettings.height,
@@ -362,8 +617,8 @@ const App: React.FC = () => {
             {/* Layer Tableau Blanc (Fabric) */}
             <div style={{
               position: 'absolute', top: 0, left: 0, width: '100%', height: '100%',
-              zIndex: (isWhiteboardActive || isVisualizeMode) ? 500 : 10,
-              pointerEvents: (isWhiteboardActive || isVisualizeMode) ? 'auto' : 'none',
+              zIndex: (isWhiteboardActive || isVisualizeMode) ? 900 : 10,
+              pointerEvents: 'auto',
               opacity: isCardsActive ? 0.7 : 1
             }}>
               <FabricBoard
@@ -371,46 +626,79 @@ const App: React.FC = () => {
                 onCanvasReady={(c) => fabricCanvasRef.current = c}
                 isDrawingMode={isDrawingMode && isWhiteboardActive} brushColor={brushColor} brushWidth={strokeWidth}
                 isSnapping={appState.isSnapping}
-                onSelectionChange={(type, data) => setSelectedFabricData(data)}
+                onSelectionChange={(type, data, isRightClick) => {
+                  setSelectedFabricData(data);
+                  if (data) {
+                    // Hide side property panel for standard connections (they have context trash now)
+                    const isPureConnection = data.type === 'line' && data.count === 1;
+                    setShowPropertyPanel(Boolean(isRightClick) && !isPureConnection);
+                    setHoveredFabricData(null); // Clear hover if selection happens
+                  } else {
+                    setShowPropertyPanel(false);
+                  }
+                }}
                 onCanvasModified={appState.saveFabricToCurrentSheet}
+                onImageDblClick={(id) => {
+                  setActiveFabricObjectForImage(id);
+                  setPickerMode('shape');
+                  setModalOpen(true);
+                }}
               />
               <FabricConnectionHandles
                 selectedObject={selectedFabricData}
-                isEditable={isWhiteboardActive}
+                targetObject={hoveredFabricData}
+                isEditable={isWhiteboardActive || connectStartId !== null || selectedFabricData !== null}
                 onConnectStart={handleConnectStart}
                 onConnectEnd={(id) => handleConnectEnd(id, true)}
+                onDelete={() => {
+                  appState.saveToHistory();
+                  fabricCanvasRef.current?.remove(...fabricCanvasRef.current.getActiveObjects());
+                  fabricCanvasRef.current?.discardActiveObject().renderAll();
+                }}
                 isDrawingMode={isDrawingMode}
+                onOpenProperties={() => setShowPropertyPanel(true)}
               />
             </div>
 
             {/* Layer Cartes (DOM) */}
             <div style={{
               position: 'absolute', top: 0, left: 0, width: '100%', height: '100%',
-              zIndex: isCardsActive ? 500 : 20,
+              zIndex: isCardsActive ? 900 : 20,
               pointerEvents: isCardsActive ? 'auto' : 'none',
               opacity: isWhiteboardActive ? 0.4 : 1
-            }}>
+            }}
+              onClick={(e) => {
+                if (e.target === e.currentTarget) {
+                  setActiveCardId(null);
+                  setActiveLabelId(null);
+                  setSelectedFabricData(null);
+                  setShowCardPropertyPanel(false);
+                }
+              }}>
               <ConnectionLayer
                 cards={appState.cards}
                 width={appState.paperSettings.width}
                 height={appState.paperSettings.height}
                 isEditable={isCardsActive}
-                onRemoveConnection={(sid, tid) => { appState.saveToHistory(); appState.updateCurrentCards(prev => prev.map(c => c.id === sid ? { ...c, connections: c.connections.filter(id => id !== tid) } : c)); }}
+                onRemoveConnection={(sid, tid) => { appState.saveToHistory(); appState.updateCurrentCards(prev => prev.map(c => c.id === sid ? { ...c, connections: c.connections.filter(id => id !== tid), lockedConnections: (() => { const l = { ...c.lockedConnections }; delete l[tid]; return l; })() } : c)); }}
+                onToggleLockConnection={handleToggleLockConnection}
                 tempConnection={tempConnection}
               />
-              {appState.cards.map(c => (
+              {appState.cards.map((c, index) => (
                 <CardNode
                   key={c.id}
                   card={c}
+                  zIndexBase={index + 1}
                   isEditable={isCardsActive}
                   onMove={(id, x, y) => appState.updateCurrentCards(prev => prev.map(card => card.id === id ? { ...card, position: { x: snapToGrid(x), y: snapToGrid(y) } } : card))}
                   onUpdate={(id, data) => { appState.saveToHistory(); appState.updateCurrentCards(prev => prev.map(card => card.id === id ? { ...card, ...data } : card)); }}
-                  onDuplicate={(id) => { appState.saveToHistory(); const original = appState.cards.find(x => x.id === id); if (original) appState.updateCurrentCards(prev => [...prev, { ...JSON.parse(JSON.stringify(original)), id: uuidv4(), position: { x: original.position.x + 20, y: original.position.y + 20 }, connections: [] }]); }}
+                  onDuplicate={handleDuplicateCard}
                   onDelete={(id) => { appState.saveToHistory(); appState.updateCurrentCards(prev => prev.filter(card => card.id !== id).map(card => ({ ...card, connections: card.connections.filter(tid => tid !== id) }))); }}
                   onImageClick={(id) => { setActiveCardForImage(id); setPickerMode('card'); setModalOpen(true); }}
                   onConnectStart={handleConnectStart}
                   onConnectEnd={handleConnectEnd}
                   onSelect={() => { setActiveCardId(c.id); setActiveLabelId(null); setSelectedFabricData(null); }}
+                  onOpenProperties={() => setShowCardPropertyPanel(!showCardPropertyPanel)}
                   isSelected={activeCardId === c.id}
                   isTargeted={connectStartId !== null && connectStartId !== c.id}
                 />
@@ -428,34 +716,56 @@ const App: React.FC = () => {
               ))}
             </div>
 
-            {/* Logo Overlay */}
-            {appState.logoSettings.visible && appState.logoSettings.url && (
-              <div className="position-absolute bottom-0 end-0 m-3" style={{ zIndex: 600, pointerEvents: 'auto' }}>
-                <a href={appState.logoSettings.linkUrl || '#'} target="_blank" rel="noreferrer">
-                  <img src={appState.logoSettings.url} style={{ height: '35px', opacity: 0.8 }} alt="Logo" />
-                </a>
-              </div>
-            )}
 
             {/* Bottom Left: CC Logo & Terms */}
-            <div className="position-absolute bottom-0 start-0 m-3 d-flex align-items-end gap-2" style={{ zIndex: 600, pointerEvents: 'auto' }}>
-              <img src="./rect-by-nc-sa-300x105.png" alt="Creative Commons BY-NC-SA" style={{ height: '40px', opacity: 0.8 }} />
+            <div className="position-absolute bottom-0 start-0 m-3 d-flex align-items-end gap-2" style={{ zIndex: 1000, pointerEvents: 'auto' }}>
+              <img src="./rect-by-nc-sa-300x105.png" alt="Creative Commons BY-NC-SA" style={{ height: '30px', opacity: 0.8 }} />
               <button
-                onClick={() => setIsTermsOpen(true)}
+                onClick={(e) => { e.preventDefault(); e.stopPropagation(); setIsTermsOpen(true); }}
                 className="btn btn-link btn-sm text-secondary p-0 text-decoration-none shadow-none mb-1"
-                style={{ fontSize: '12px' }}
+                style={{ fontSize: '11px', lineHeight: '1' }}
               >
                 Conditions d'utilisation
               </button>
             </div>
+
+            {/* ARASAAC Logo - Inside Canvas (Bottom Right) */}
+            {appState.logoSettings.visible && (
+              <div className="position-absolute bottom-0 end-0 m-3" style={{ zIndex: 1000, pointerEvents: 'auto' }}>
+                <a href={appState.logoSettings.linkUrl || 'http://www.arasaac.org'} target="_blank" rel="noreferrer">
+                  <img src={appState.logoSettings.url || "./logo_ARASAAC.png"} style={{ height: '35px', opacity: 0.8 }} alt="ARASAAC Logo" />
+                </a>
+              </div>
+            )}
           </div>
         </div>
 
-        {isWhiteboardActive && selectedFabricData && (
+        {isWhiteboardActive && selectedFabricData && showPropertyPanel && (
           <PropertyPanel
             selectedObject={selectedFabricData}
             onUpdate={updateFabricObject}
-            onClose={() => { fabricCanvasRef.current?.discardActiveObject().renderAll(); setSelectedFabricData(null); }}
+            onPickImage={() => {
+              setPickerMode('shape-bg');
+              setModalOpen(true);
+            }}
+            onDuplicate={handleDuplicateSelection}
+            onDelete={() => {
+              appState.saveToHistory();
+              fabricCanvasRef.current?.remove(...fabricCanvasRef.current.getActiveObjects());
+              fabricCanvasRef.current?.discardActiveObject().renderAll();
+            }}
+            onMoveLayer={handleMoveLayer}
+            onClose={() => { fabricCanvasRef.current?.discardActiveObject().renderAll(); setSelectedFabricData(null); setShowPropertyPanel(false); }}
+          />
+        )}
+
+        {isCardsActive && activeCardId && showCardPropertyPanel && (
+          <CardPropertyPanel
+            card={appState.cards.find(c => c.id === activeCardId)!}
+            onUpdate={(id, data) => appState.updateCurrentCards(prev => prev.map(c => c.id === id ? { ...c, ...data } : c))}
+            onClose={() => setShowCardPropertyPanel(false)}
+            onDuplicate={handleDuplicateCard}
+            onDelete={(id) => { appState.saveToHistory(); appState.updateCurrentCards(prev => prev.filter(card => card.id !== id).map(card => ({ ...card, connections: card.connections.filter(tid => tid !== id) }))); setShowCardPropertyPanel(false); setActiveCardId(null); }}
           />
         )}
       </div>
@@ -463,7 +773,6 @@ const App: React.FC = () => {
       {isWhiteboardActive && (
         <WhiteboardToolbar
           onAddShape={handleAddShape}
-          onAddImage={() => { setPickerMode('shape'); setModalOpen(true); }}
           isDrawingMode={isDrawingMode} onToggleDrawingMode={() => setIsDrawingMode(!isDrawingMode)}
           brushColor={brushColor} onBrushColorChange={setBrushColor}
           onOpacityChange={(v) => updateFabricObject({ opacity: v })} opacity={selectedFabricData?.opacity || 1}
@@ -473,7 +782,7 @@ const App: React.FC = () => {
           canGroup={selectedFabricData?.count > 1 && selectedFabricData?.type !== 'group'}
           canUngroup={selectedFabricData?.type === 'group'}
           onDeleteSelection={() => { appState.saveToHistory(); fabricCanvasRef.current?.remove(...fabricCanvasRef.current.getActiveObjects()); fabricCanvasRef.current?.discardActiveObject().renderAll(); }}
-          onDuplicateSelection={handleDuplicateSelection} strokeWidth={strokeWidth} onStrokeWidthChange={setStrokeWidth}
+          onDuplicateSelection={handleDuplicateSelection} strokeWidth={strokeWidth} onStrokeWidthChange={setBrushStrokeWidth}
           selectedShapeType={selectedFabricData?.type} arrowTipSize={20} onArrowTipSizeChange={() => { }}
           startMarker="none" onStartMarkerChange={() => { }} endMarker="arrow" onEndMarkerChange={() => { }}
           selectedTokenText="" onTokenTextChange={() => { }} isImageCircular={false} onToggleImageClip={() => { }}
@@ -484,18 +793,23 @@ const App: React.FC = () => {
       <ImagePickerModal
         show={modalOpen}
         onClose={() => setModalOpen(false)}
-        onSelectImage={(url) => {
-          if (pickerMode === 'card' && activeCardForImage) {
-            appState.saveToHistory();
-            appState.updateCurrentCards(prev => prev.map(c => c.id === activeCardForImage ? { ...c, imageUrl: url } : c));
-          } else if (pickerMode === 'shape') {
-            addImageToCanvas(fabricCanvasRef.current, url);
-          } else if (pickerMode === 'logo') {
-            appState.setLogoSettings((prev: any) => ({ ...prev, url }));
-          }
-          setModalOpen(false);
+        onSelectImage={handleSelectImage}
+        galleryImages={appState.gallery}
+        projectImageUrls={projectImageUrls}
+        onUploadImage={(fileStr, name, tags) => {
+          const newImg = {
+            id: uuidv4(),
+            url: fileStr,
+            name: name,
+            tags: tags,
+            category: 'Images locales',
+            isUserUploaded: true
+          };
+          appState.setGallery((prev: any) => [...prev, newImg]);
+          handleSelectImage(fileStr);
         }}
-        galleryImages={[]} onUploadImage={() => { }} onDeleteImage={() => { }}
+        onDeleteImage={(id) => appState.setGallery((prev: any) => prev.filter((img: any) => img.id !== id))}
+        onAddGalleryImage={(img) => appState.setGallery((prev: any) => [...prev, img])}
       />
 
       <TermsModal show={isTermsOpen} onClose={() => setIsTermsOpen(false)} />

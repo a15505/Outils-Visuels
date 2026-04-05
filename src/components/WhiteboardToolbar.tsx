@@ -4,7 +4,6 @@ import { ShapeType, MarkerType } from '../types';
 
 interface WhiteboardToolbarProps {
   onAddShape: (type: ShapeType | 'text', color: string) => void;
-  onAddImage: () => void;
   isDrawingMode: boolean;
   onToggleDrawingMode: () => void;
   brushColor: string;
@@ -91,7 +90,6 @@ const WhiteboardToolbar: React.FC<WhiteboardToolbarProps> = (props) => {
               </button>
           ))}
           <button className="btn btn-light btn-sm border shadow-sm p-1" style={{width:'32px', height:'32px'}} onClick={() => props.onAddShape('text', '#000000')}><i className="bi bi-fonts"></i></button>
-          <button className="btn btn-success btn-sm shadow-sm p-1" style={{width:'32px', height:'32px'}} onClick={props.onAddImage}><i className="bi bi-image"></i></button>
       </div>
 
       <div className="vr opacity-25 mx-1"></div>

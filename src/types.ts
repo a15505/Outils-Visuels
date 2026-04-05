@@ -12,14 +12,15 @@ export interface CardData {
   id: string;
   title: string;
   hasTitle: boolean;
-  content?: string; 
+  content?: string;
   imageUrl?: string;
   size: CardSize;
   aspectRatio: AspectRatio;
   borderWidth: number;
   titlePadding?: number;
   position: Position;
-  connections: string[]; 
+  connections: string[];
+  lockedConnections?: Record<string, { startSide: string, endSide: string }>;
   customWidth?: number;
   customHeight?: number;
   titleFontSize?: number;
@@ -65,8 +66,8 @@ export interface ShadowSettings {
 
 export interface PaperSettings {
   name: string;
-  width: number; 
-  height: number; 
+  width: number;
+  height: number;
 }
 
 export type Orientation = 'portrait' | 'landscape';
@@ -78,11 +79,13 @@ export interface LogoSettings {
 }
 
 export interface GalleryImage {
-  id: string; 
-  url: string; 
-  name: string; 
-  tags: string[]; 
-  isUserUploaded?: boolean; 
+  id: string;
+  url: string;
+  name: string;
+  tags: string[];
+  isUserUploaded?: boolean;
+  thumbnailUrl?: string;
+  category?: string;
 }
 
 export interface Sheet {
@@ -99,7 +102,7 @@ export interface AppState {
   cards?: CardData[];
   labels?: FloatingLabel[];
   canvasState?: Record<string, unknown> | null;
-  
+
   // New Multi-sheet structure
   sheets: Sheet[];
   activeSheetId?: string;
@@ -125,11 +128,11 @@ export enum PaperType {
 export type ViewMode = 'edit' | 'visualize';
 export type EditSubMode = 'cards' | 'whiteboard';
 
-export type InteractionMode = 
-  | 'select' 
-  | 'draw_mode' 
-  | 'draw_arrow' 
-  | 'draw_circle' 
-  | 'draw_triangle' 
-  | 'draw_token' 
+export type InteractionMode =
+  | 'select'
+  | 'draw_mode'
+  | 'draw_arrow'
+  | 'draw_circle'
+  | 'draw_triangle'
+  | 'draw_token'
   | 'draw_rectangle';

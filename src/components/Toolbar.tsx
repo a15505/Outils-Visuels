@@ -32,9 +32,9 @@ interface ToolbarProps {
   onDeleteSheet: (id: string) => void;
   onRenameSheet: (id: string, name: string) => void;
 
-  logoSettings: LogoSettings;
-  onToggleLogoVisibility: () => void;
   onPickLogo: () => void;
+  onLogoUpload: (url: string) => void;
+  onLogoLinkChange: (url: string) => void;
 }
 
 const Toolbar: React.FC<ToolbarProps> = ({ 
@@ -67,7 +67,8 @@ const Toolbar: React.FC<ToolbarProps> = ({
   onRenameSheet,
   logoSettings,
   onToggleLogoVisibility,
-  onPickLogo
+  onLogoUpload,
+  onLogoLinkChange
 }) => {
   const [isEditingSheetName, setIsEditingSheetName] = useState(false);
   const activeSheet = sheets.find(s => s.id === activeSheetId);
@@ -85,6 +86,19 @@ const Toolbar: React.FC<ToolbarProps> = ({
       if (document.exitFullscreen) {
         document.exitFullscreen();
       }
+    }
+  };
+
+  const handleLogoFileChange = (e: React.ChangeEvent<HTMLInputElement>) => {
+    if (e.target.files && e.target.files[0]) {
+      const file = e.target.files[0];
+      const reader = new FileReader();
+      reader.onload = (event) => {
+        if (event.target?.result) {
+          onLogoUpload(event.target.result as string);
+        }
+      };
+      reader.readAsDataURL(file);
     }
   };
 
@@ -296,15 +310,28 @@ const Toolbar: React.FC<ToolbarProps> = ({
                     </div>
                 </div>
                 <div className="mb-3">
+                    <input type="file" id="logo-upload-input" className="d-none" accept="image/*" onChange={handleLogoFileChange} />
                     <button 
-                        className="btn btn-sm btn-outline-primary w-100 d-flex align-items-center justify-content-center"
-                        onClick={onPickLogo}
+                        className="btn btn-sm btn-outline-primary w-100 d-flex align-items-center justify-content-center mb-3"
+                        onClick={() => document.getElementById('logo-upload-input')?.click()}
                     >
                         <i className="bi bi-image me-2"></i> Choisir une autre image...
                     </button>
-                    {logoSettings.visible && logoSettings.url && (
-                        <div className="mt-2 text-center border rounded p-2 bg-white">
-                            <img src={logoSettings.url} alt="Logo Preview" style={{ maxHeight: '40px', maxWidth: '100%', objectFit: 'contain' }} />
+                    {logoSettings.visible && (
+                        <div>
+                            <label className="form-label small fw-bold text-secondary mb-1">URL du lien (image)</label>
+                            <input 
+                                type="text" 
+                                className="form-control form-control-sm mb-3" 
+                                value={logoSettings.linkUrl} 
+                                onChange={(e) => onLogoLinkChange(e.target.value)}
+                                placeholder="https://..."
+                            />
+                            {logoSettings.url && (
+                                <div className="text-center border rounded p-2 bg-white">
+                                    <img src={logoSettings.url} alt="Logo Preview" style={{ maxHeight: '40px', maxWidth: '100%', objectFit: 'contain' }} />
+                                </div>
+                            )}
                         </div>
                     )}
                 </div>

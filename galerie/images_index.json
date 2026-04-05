@@ -1,0 +1,20 @@
+[
+    {
+        "tags": [
+            "Chat, Animal"
+        ],
+        "name": "chat",
+        "category": "Animaux",
+        "file": "images/chat.png",
+        "thumbnail": "thumbnails/chat_thumb.png"
+    },
+    {
+        "tags": [
+            "Lunch, Repas, Diner"
+        ],
+        "name": "Lunch",
+        "category": "Alimentation",
+        "file": "images/Lunch.png",
+        "thumbnail": "thumbnails/Lunch_thumb.png"
+    }
+]

@@ -8,6 +8,7 @@ export const createCircle = (color: string, left: number, top: number, radius: n
     fill: '#ffffff',
     radius,
     stroke: '#000000',
-    strokeWidth: 2
+    strokeWidth: 2,
+    strokeUniform: true
   });
 };

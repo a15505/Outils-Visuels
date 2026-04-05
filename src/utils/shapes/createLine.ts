@@ -6,6 +6,7 @@ export const createLine = (color: string, left: number, top: number, width: numb
     top,
     stroke: '#000000',
     strokeWidth: 2,
+    strokeUniform: true,
     strokeLineCap: 'round',
     originX: 'left',
     originY: 'center',

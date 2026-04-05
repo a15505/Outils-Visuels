@@ -2,6 +2,7 @@
 import React, { useEffect, useRef } from 'react';
 import { PaperSettings, ViewMode } from '../types';
 import { updateGroupMarkers } from '../utils/fabricShapes';
+import { getFabricBorderIntersection } from '../utils/geometry';
 
 const fabric = (window as any).fabric;
 
@@ -14,14 +15,15 @@ interface FabricBoardProps {
   brushColor: string;
   brushWidth: number;
   isSnapping: boolean; 
-  onSelectionChange: (type: string | null, payload?: any) => void;
+  onSelectionChange: (type: string | null, payload?: any, isRightClick?: boolean) => void;
   onCanvasModified?: () => void;
+  onImageDblClick?: (id: string) => void;
 }
 
 const FabricBoard: React.FC<FabricBoardProps> = ({ 
   paperSettings, viewMode, onCanvasReady, canvasStateJson,
   isDrawingMode, brushColor, brushWidth, isSnapping,
-  onSelectionChange, onCanvasModified
+  onSelectionChange, onCanvasModified, onImageDblClick
 }) => {
   const canvasRef = useRef<HTMLCanvasElement>(null);
   const fabricRef = useRef<any | null>(null);
@@ -42,16 +44,18 @@ const FabricBoard: React.FC<FabricBoardProps> = ({
       backgroundColor: 'transparent',
       // Permettre la sélection en mode edit ET visualize pour que les objets soient mobiles
       selection: true,
-      preserveObjectStacking: true
+      preserveObjectStacking: true,
+      fireRightClick: true,
+      stopContextMenu: true
     });
 
     fabricRef.current = canvas;
     onCanvasReady(canvas);
 
-    const handleSelection = () => {
+    const handleSelection = (isRightClick = false) => {
         const active = canvas.getActiveObject();
         if (!active) {
-            onSelectionChange(null);
+            onSelectionChange(null, undefined, isRightClick);
             return;
         }
 
@@ -83,12 +87,43 @@ const FabricBoard: React.FC<FabricBoardProps> = ({
             data: active.data || {}
         };
 
-        onSelectionChange(active.type, payload);
+        onSelectionChange(active.type, payload, isRightClick);
     };
 
-    canvas.on('selection:created', handleSelection);
-    canvas.on('selection:updated', handleSelection);
-    canvas.on('selection:cleared', handleSelection);
+    canvas.on('mouse:down', (options: any) => {
+        if (options.button === 3 && options.target) {
+            canvas.setActiveObject(options.target);
+            handleSelection(true);
+        }
+    });
+
+    canvas.on('selection:created', () => handleSelection(false));
+    canvas.on('selection:updated', () => handleSelection(false));
+    canvas.on('selection:cleared', () => handleSelection(false));
+
+    const updateConnectedLines = (t: any) => {
+        if (!t.id) return;
+        const lines = canvas.getObjects().filter((o: any) => o.isConnection && (o.fromId === t.id || o.toId === t.id));
+        lines.forEach((line: any) => {
+            let startObj, endObj;
+            if (line.fromId === t.id) {
+                startObj = t;
+                endObj = canvas.getObjects().find((o: any) => o.id === line.toId);
+            } else {
+                endObj = t;
+                startObj = canvas.getObjects().find((o: any) => o.id === line.fromId);
+            }
+            
+            if (startObj && endObj) {
+                const c1 = startObj.getCenterPoint();
+                const c2 = endObj.getCenterPoint();
+                const pStart = getFabricBorderIntersection(startObj, c2);
+                const pEnd = getFabricBorderIntersection(endObj, c1);
+                line.set({ x1: pStart.x, y1: pStart.y, x2: pEnd.x, y2: pEnd.y });
+                line.setCoords();
+            }
+        });
+    };
 
     canvas.on('object:moving', (options: any) => {
         if (snappingRef.current) {
@@ -97,46 +132,14 @@ const FabricBoard: React.FC<FabricBoardProps> = ({
                 top: Math.round(options.target.top / 20) * 20
             });
         }
-        
-        // Update connected lines if it has them
-        const t = options.target;
-        if (t.id) {
-            const lines = canvas.getObjects().filter((o: any) => o.isConnection && (o.fromId === t.id || o.toId === t.id));
-            lines.forEach((line: any) => {
-                let startObj, endObj;
-                if (line.fromId === t.id) {
-                    startObj = t;
-                    endObj = canvas.getObjects().find((o: any) => o.id === line.toId);
-                } else {
-                    endObj = t;
-                    startObj = canvas.getObjects().find((o: any) => o.id === line.fromId);
-                }
-                
-                if (startObj && endObj) {
-                    const c1 = startObj.getCenterPoint();
-                    const c2 = endObj.getCenterPoint();
-                    line.set({ x1: c1.x, y1: c1.y, x2: c2.x, y2: c2.y });
-                    line.setCoords();
-                }
-            });
-        }
-        
+        updateConnectedLines(options.target);
         handleSelection();
-    });
-
-    canvas.on('object:removed', (options: any) => {
-        const t = options.target;
-        if (t && t.id) {
-            // Find and remove lines connected to this object
-            const lines = canvas.getObjects().filter((o: any) => o.isConnection && (o.fromId === t.id || o.toId === t.id));
-            lines.forEach((line: any) => {
-                canvas.remove(line);
-            });
-        }
     });
 
     canvas.on('object:scaling', (e: any) => {
         const obj = e.target;
+        
+        // Custom logic for Arrow shapes
         if (obj && obj.data?.type === 'arrow') {
             const scaleX = obj.scaleX || 1;
             const newWidth = obj.width * scaleX;
@@ -150,10 +153,15 @@ const FabricBoard: React.FC<FabricBoardProps> = ({
                 updateGroupMarkers(obj, obj.data.startMarker, obj.data.endMarker, obj.data.strokeColor, obj.data.markerSize || 18);
             }
         }
+
+        updateConnectedLines(obj);
         handleSelection();
     });
 
-    canvas.on('object:rotating', handleSelection);
+    canvas.on('object:rotating', (e: any) => {
+        updateConnectedLines(e.target);
+        handleSelection();
+    });
 
     canvas.on('object:modified', () => {
         if (!isInternalUpdate.current) {

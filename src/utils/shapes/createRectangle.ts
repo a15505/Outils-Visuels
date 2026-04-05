@@ -12,6 +12,7 @@ export const createRectangle = (color: string, left: number, top: number, width:
     ry: 5,
     stroke: '#000000',
     strokeWidth: 2,
+    strokeUniform: true,
     shadow: new fabric.Shadow({ color: 'rgba(0,0,0,0.2)', blur: 5, offsetX: 2, offsetY: 2 })
   });
 };

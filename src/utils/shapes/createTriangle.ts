@@ -9,6 +9,7 @@ export const createTriangle = (color: string, left: number, top: number, width: 
     width,
     height,
     stroke: '#000000',
-    strokeWidth: 2
+    strokeWidth: 2,
+    strokeUniform: true
   });
 };

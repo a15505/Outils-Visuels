@@ -9,6 +9,7 @@ export const createArrow = (color: string, left: number, top: number, width: num
   const line = new fabric.Line([0, 0, width, 0], {
     stroke: color || '#000000',
     strokeWidth: strokeW,
+    strokeUniform: true,
     strokeLineCap: 'round',
     originX: 'left',
     originY: 'center',

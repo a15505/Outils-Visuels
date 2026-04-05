@@ -8,6 +8,7 @@ export const createToken = (color: string, left: number, top: number) => {
     fill: '#ffffff',
     stroke: '#000000',
     strokeWidth: 2,
+    strokeUniform: true,
     originX: 'center',
     originY: 'center',
     shadow: new fabric.Shadow({ color: 'rgba(0,0,0,0.3)', blur: 3, offsetX: 1, offsetY: 1 }),
