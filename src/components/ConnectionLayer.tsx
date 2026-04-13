@@ -27,8 +27,10 @@ const ConnectionLayer: React.FC<ConnectionLayerProps> = ({ cards, width, height,
       } else {
           const ratioMultiplier = card.aspectRatio === '16:9' ? 9/16 : card.aspectRatio === '4:3' ? 3/4 : 1;
           const imageHeight = actualWidth * ratioMultiplier;
-          const headerHeight = card.hasTitle ? 40 : 0; 
-          actualHeight = headerHeight + imageHeight;
+          const padding = card.titlePadding ?? 5;
+          const fontSize = card.titleFontSize || 14;
+          const titleAreaHeight = card.hasTitle ? (fontSize * 1.2 + padding * 2) : 0; 
+          actualHeight = titleAreaHeight + imageHeight;
       }
 
       return {
