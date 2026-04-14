@@ -78,7 +78,6 @@ const FabricConnectionHandles: React.FC<FabricConnectionHandlesProps> = ({
                             onConnectStart(obj.id, e);
                         }}
                         onMouseUp={(e) => {
-                            e.stopPropagation();
                             onConnectEnd(obj.id);
                         }}
                     >

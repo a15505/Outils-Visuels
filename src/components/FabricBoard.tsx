@@ -73,10 +73,12 @@ const FabricBoard: React.FC<FabricBoardProps> = ({
             rx: active.rx || 0,
             opacity: active.opacity ?? 1,
             fill: active.fill,
-            stroke: active.data?.type === 'arrow' ? active.data.strokeColor : active.stroke,
+            stroke: active.data?.type === 'arrow' ? active.data.strokeColor : (active.stroke || '#000000'),
             strokeWidth: active.data?.type === 'arrow' ? active.data.strokeWidth : (active.strokeWidth || 0),
             markerSize: active.data?.type === 'arrow' ? (active.data.markerSize || 18) : undefined,
             fontFamily: active.fontFamily || 'Ubuntu',
+            textPadding: active.textPadding || 0,
+            backgroundColor: active.backgroundColor || '',
             shadow: active.shadow ? {
                 blur: active.shadow.blur,
                 offsetX: active.shadow.offsetX,
@@ -91,6 +93,10 @@ const FabricBoard: React.FC<FabricBoardProps> = ({
     };
 
     canvas.on('mouse:down', (options: any) => {
+        const el = document.activeElement as HTMLElement;
+        if (el && (el.tagName === 'INPUT' || (el.classList && el.classList.contains('form-control')))) {
+            el.blur();
+        }
         if (options.button === 3 && options.target) {
             canvas.setActiveObject(options.target);
             handleSelection(true);
@@ -102,18 +108,36 @@ const FabricBoard: React.FC<FabricBoardProps> = ({
     canvas.on('selection:cleared', () => handleSelection(false));
 
     const updateConnectedLines = (t: any) => {
-        if (!t.id) return;
-        const lines = canvas.getObjects().filter((o: any) => o.isConnection && (o.fromId === t.id || o.toId === t.id));
-        lines.forEach((line: any) => {
-            let startObj, endObj;
-            if (line.fromId === t.id) {
-                startObj = t;
-                endObj = canvas.getObjects().find((o: any) => o.id === line.toId);
-            } else {
-                endObj = t;
-                startObj = canvas.getObjects().find((o: any) => o.id === line.fromId);
+        if (!t) return;
+        
+        const targetIds = [t.id].filter(Boolean);
+        if (t.type === 'group' && t.getObjects) {
+            t.getObjects().forEach((child: any) => {
+                if (child.id) targetIds.push(child.id);
+            });
+        }
+        
+        if (targetIds.length === 0) return;
+
+        const lines = canvas.getObjects().filter((o: any) => 
+            o.isConnection && (targetIds.includes(o.fromId) || targetIds.includes(o.toId))
+        );
+
+        const findObjForConnection = (id: string) => {
+            for (const obj of canvas.getObjects()) {
+                if (obj.id === id) return obj;
+                if (obj.type === 'group' && obj.getObjects) {
+                    const inner = obj.getObjects().find((o: any) => o.id === id);
+                    if (inner) return obj;
+                }
             }
-            
+            return null;
+        };
+
+        lines.forEach((line: any) => {
+            const startObj = findObjForConnection(line.fromId);
+            const endObj = findObjForConnection(line.toId);
+
             if (startObj && endObj) {
                 const c1 = startObj.getCenterPoint();
                 const c2 = endObj.getCenterPoint();

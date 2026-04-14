@@ -87,6 +87,21 @@ const App: React.FC = () => {
   useEffect(() => {
     const handleKeyDown = (e: KeyboardEvent) => {
       const activeEl = document.activeElement;
+
+      if (e.key === 'Escape') {
+        if (activeEl instanceof HTMLElement) activeEl.blur();
+        if (fabricCanvasRef.current) {
+          const activeObj = fabricCanvasRef.current.getActiveObject();
+          if (activeObj && activeObj.isEditing) {
+            activeObj.exitEditing();
+          }
+          fabricCanvasRef.current.discardActiveObject().renderAll();
+        }
+        setActiveCardId(null);
+        setActiveLabelId(null);
+        return;
+      }
+
       const isInput = activeEl && (activeEl.tagName === 'INPUT' || activeEl.tagName === 'TEXTAREA' || (activeEl as HTMLElement).isContentEditable);
 
       if (!isInput && (e.key === 'Delete' || e.key === 'Backspace')) {
@@ -121,8 +136,8 @@ const App: React.FC = () => {
       }
     };
 
-    window.addEventListener('keydown', handleKeyDown);
-    return () => window.removeEventListener('keydown', handleKeyDown);
+    window.addEventListener('keydown', handleKeyDown, { capture: true });
+    return () => window.removeEventListener('keydown', handleKeyDown, { capture: true });
   }, [appState.viewMode, appState.editSubMode, activeCardId, activeLabelId]);
 
   // Handlers
@@ -315,15 +330,17 @@ const App: React.FC = () => {
     const pos = { x: e.clientX - rect.left, y: e.clientY - rect.top };
     setTempConnection({ ...tempConnection, end: pos });
 
+    let isFabric = false;
+
     // Target detection for Whiteboard shapes
     if (fabricCanvasRef.current) {
       const canvas = fabricCanvasRef.current;
       // Use native event for findTarget
       const target = canvas.findTarget(e.nativeEvent, false);
-      if (target && target.id && target.id !== connectStartId && target.type !== 'group' && target.type !== 'connection' && !target.isConnection) {
+      if (target && target.id && target.id !== connectStartId && target.type !== 'connection' && !target.isConnection) {
         // Check if this is truly a shape (not a line/arrow)
         const type = target.data?.type || target.type;
-        if (['rect', 'circle', 'triangle', 'image'].includes(type)) {
+        if (['rect', 'circle', 'triangle', 'image', 'group', 'token'].includes(type)) {
           // If hover changed, update state for handles
           if (!hoveredFabricData || hoveredFabricData.id !== target.id) {
             setHoveredFabricData({
@@ -333,6 +350,10 @@ const App: React.FC = () => {
               count: 1
             });
           }
+          isFabric = true;
+          const center = target.getCenterPoint();
+          pos.x = center.x;
+          pos.y = center.y;
         } else {
           setHoveredFabricData(null);
         }
@@ -340,6 +361,21 @@ const App: React.FC = () => {
         setHoveredFabricData(null);
       }
     }
+
+    if (!isFabric) {
+       const el = document.elementFromPoint(e.clientX, e.clientY);
+       const cardEl = el?.closest('[data-card-id]');
+       if (cardEl) {
+           const id = cardEl.getAttribute('data-card-id');
+           if (id && id !== connectStartId) {
+               const crect = cardEl.getBoundingClientRect();
+               pos.x = (crect.left + crect.width / 2) - rect.left;
+               pos.y = (crect.top + crect.height / 2) - rect.top;
+           }
+       }
+    }
+
+    setTempConnection({ ...tempConnection, end: pos });
   };
 
   const handleConnectEnd = (targetId: string, isFabricTarget: boolean = false) => {
@@ -394,14 +430,26 @@ const App: React.FC = () => {
   };
 
   const handleCanvasMouseUp = (e: React.MouseEvent) => {
-    if (isWhiteboardActive && connectStartId) {
-      const canvas = fabricCanvasRef.current;
-      if (canvas) {
-        const targetObj = canvas.findTarget(e.nativeEvent, false);
-        if (targetObj && targetObj.id && targetObj.id !== connectStartId && !targetObj.isConnection) {
-          handleConnectEnd(targetObj.id, true);
-          return;
+    if (connectStartId) {
+      if (isWhiteboardActive) {
+        const canvas = fabricCanvasRef.current;
+        if (canvas) {
+          const targetObj = canvas.findTarget(e.nativeEvent, false);
+          if (targetObj && targetObj.id && targetObj.id !== connectStartId && !targetObj.isConnection) {
+            handleConnectEnd(targetObj.id, true);
+            return;
+          }
         }
+      }
+      
+      const el = document.elementFromPoint(e.clientX, e.clientY);
+      const cardEl = el?.closest('[data-card-id]');
+      if (cardEl) {
+          const id = cardEl.getAttribute('data-card-id');
+          if (id && id !== connectStartId) {
+              handleConnectEnd(id, false);
+              return;
+          }
       }
     }
     handleConnectEnd('CANVAS_RELEASE');
@@ -461,6 +509,10 @@ const App: React.FC = () => {
       }
     }
     if (props.fontFamily !== undefined) active.set('fontFamily', props.fontFamily);
+    
+    if (props.textPadding !== undefined) active.set('textPadding', props.textPadding);
+    if (props.backgroundColor !== undefined) active.set('backgroundColor', props.backgroundColor);
+    
     if (props.isCircular !== undefined && active.type === 'image') {
       toggleImageCircularClip(active, props.isCircular as boolean);
     }
@@ -777,7 +829,19 @@ const App: React.FC = () => {
           brushColor={brushColor} onBrushColorChange={setBrushColor}
           onOpacityChange={(v) => updateFabricObject({ opacity: v })} opacity={selectedFabricData?.opacity || 1}
           isSnapping={appState.isSnapping} onToggleSnapping={() => appState.setIsSnapping(!appState.isSnapping)}
-          onGroup={() => { appState.saveToHistory(); fabricCanvasRef.current?.getActiveObject()?.toGroup(); fabricCanvasRef.current?.requestRenderAll(); }}
+          onGroup={() => {
+            appState.saveToHistory();
+            const canvas = fabricCanvasRef.current;
+            const activeObj = canvas?.getActiveObject();
+            if (activeObj && activeObj.type === 'activeSelection') {
+                const newGroup = activeObj.toGroup();
+                if (newGroup && !newGroup.id) {
+                    newGroup.set('id', uuidv4());
+                    canvas?.fire('selection:updated', { target: newGroup });
+                }
+            }
+            canvas?.requestRenderAll(); 
+          }}
           onUngroup={() => { appState.saveToHistory(); fabricCanvasRef.current?.getActiveObject()?.toActiveSelection(); fabricCanvasRef.current?.requestRenderAll(); }}
           canGroup={selectedFabricData?.count > 1 && selectedFabricData?.type !== 'group'}
           canUngroup={selectedFabricData?.type === 'group'}

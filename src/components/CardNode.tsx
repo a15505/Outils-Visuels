@@ -149,6 +149,7 @@ const CardNode: React.FC<CardNodeProps> = ({
         >
             <div
                 ref={nodeRef}
+                data-card-id={card.id}
                 className={`card rounded-0 ${isSelected && isEditable ? 'border-primary' : 'border-dark'}`}
                 style={{
                     width: width,

@@ -68,7 +68,7 @@ const PropertyPanel: React.FC<PropertyPanelProps> = ({ selectedObject, onUpdate,
         <div className="col-6"><InputField onChange={handleInputChange} label="Largeur" value={localValues.width} prop="width" /></div>
         <div className="col-6"><InputField onChange={handleInputChange} label="Hauteur" value={localValues.height} prop="height" /></div>
         <div className="col-6"><InputField onChange={handleInputChange} label="Rotation (°)" value={localValues.angle} prop="angle" step={5} /></div>
-        {(localValues.type === 'rect' || (localValues.type === 'image' && !(localValues.isCircular ?? localValues.data?.isCircular))) && (
+        {(localValues.type === 'rect' || localValues.type === 'i-text' || (localValues.type === 'image' && !(localValues.isCircular ?? localValues.data?.isCircular))) && (
           <div className="col-6"><InputField onChange={handleInputChange} label="Arrondi (px)" value={localValues.rx} prop="rx" min={0} /></div>
         )}
       </div>
@@ -92,7 +92,14 @@ const PropertyPanel: React.FC<PropertyPanelProps> = ({ selectedObject, onUpdate,
             <option value="Arial">Arial</option>
             <option value="Times New Roman">Times New Roman</option>
             <option value="Comic Sans MS">Comic Sans MS</option>
+            <option value="Andika Basic">Andika Basic</option>
           </select>
+        </div>
+      )}
+      
+      {localValues.type === 'i-text' && (
+        <div className="mb-2">
+           <InputField onChange={handleInputChange} label="Espacement (Padding)" value={localValues.textPadding || 0} prop="textPadding" min={0} />
         </div>
       )}
 
@@ -124,10 +131,12 @@ const PropertyPanel: React.FC<PropertyPanelProps> = ({ selectedObject, onUpdate,
 
       <div className="row g-2 mb-2">
         <div className="col-6">
-          <label className="form-label small fw-bold mb-0 text-secondary" style={{ fontSize: '0.7rem' }}>Fond</label>
+          <label className="form-label small fw-bold mb-0 text-secondary" style={{ fontSize: '0.7rem' }}>
+            {localValues.type === 'i-text' ? 'Couleur Texte' : 'Fond'}
+          </label>
           <div className="d-flex gap-1 align-items-center">
             <input type="color" className="form-control form-control-sm form-control-color border"
-              value={typeof localValues.fill === 'string' ? (localValues.fill === 'transparent' ? '#ffffff' : localValues.fill) : '#ffffff'}
+              value={typeof localValues.fill === 'string' ? (localValues.fill === 'transparent' ? '#ffffff' : localValues.fill) : '#000000'}
               onChange={(e) => handleInputChange('fill', e.target.value)} 
               style={{ width: '40px' }}
             />
@@ -159,6 +168,28 @@ const PropertyPanel: React.FC<PropertyPanelProps> = ({ selectedObject, onUpdate,
             onChange={(e) => handleInputChange('stroke', e.target.value)} />
         </div>
       </div>
+      
+      {localValues.type === 'i-text' && (
+        <div className="row g-2 mb-2">
+          <div className="col-12">
+            <label className="form-label small fw-bold mb-0 text-secondary" style={{ fontSize: '0.7rem' }}>Couleur de Fond (Boîte)</label>
+            <div className="d-flex gap-1 align-items-center">
+              <input type="color" className="form-control form-control-sm form-control-color border"
+                value={localValues.backgroundColor || '#ffffff'}
+                onChange={(e) => handleInputChange('backgroundColor', e.target.value)} 
+                style={{ width: '40px' }}
+              />
+              <button 
+                className="btn btn-sm btn-outline-danger p-1" 
+                onClick={() => handleInputChange('backgroundColor', '')}
+                title="Rendre le fond transparent"
+              >
+                <i className="bi bi-x-circle"></i> Transparent
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
       {localValues.data?.type === 'arrow' && (
         <>
           <div className="mb-2">

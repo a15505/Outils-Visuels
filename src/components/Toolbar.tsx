@@ -102,7 +102,7 @@ const Toolbar: React.FC<ToolbarProps> = ({
     }
   };
 
-  const fonts: FontFamily[] = ['Ubuntu', 'Viga', 'Arial', 'Times New Roman', 'Comic Sans MS'];
+  const fonts: FontFamily[] = ['Ubuntu', 'Viga', 'Arial', 'Times New Roman', 'Comic Sans MS', 'Andika Basic'];
 
   return (
     <>
