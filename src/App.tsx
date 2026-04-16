@@ -20,6 +20,18 @@ import { snapToGrid, getFabricBorderIntersection } from './utils/geometry';
 import { addShapeToCanvas, addImageToCanvas, toggleImageCircularClip, updateGroupMarkers, applyImageFill } from './utils/fabricShapes';
 import { useAppState } from './hooks/useAppState';
 
+
+// --- Sécurité (Risque 4) : assainit les URLs dynamiques utilisées comme href ---
+const sanitizeLogoUrl = (url: string | undefined): string => {
+  const fallback = 'https://www.arasaac.org';
+  if (!url || typeof url !== 'string') return fallback;
+  try {
+    const parsed = new URL(url);
+    if (['https:', 'http:'].includes(parsed.protocol)) return parsed.href;
+  } catch { /* URL invalide */ }
+  return fallback;
+};
+
 const App: React.FC = () => {
   const fabricCanvasRef = useRef<any | null>(null);
   const appState = useAppState(fabricCanvasRef);
@@ -784,7 +796,7 @@ const App: React.FC = () => {
             {/* ARASAAC Logo - Inside Canvas (Bottom Right) */}
             {appState.logoSettings.visible && (
               <div className="position-absolute bottom-0 end-0 m-3" style={{ zIndex: 1000, pointerEvents: 'auto' }}>
-                <a href={appState.logoSettings.linkUrl || 'http://www.arasaac.org'} target="_blank" rel="noreferrer">
+                <a href={sanitizeLogoUrl(appState.logoSettings.linkUrl)} target="_blank" rel="noopener noreferrer">
                   <img src={appState.logoSettings.url || "./logo_ARASAAC.png"} style={{ height: '35px', opacity: 0.8 }} alt="ARASAAC Logo" />
                 </a>
               </div>
@@ -860,17 +872,15 @@ const App: React.FC = () => {
         onSelectImage={handleSelectImage}
         galleryImages={appState.gallery}
         projectImageUrls={projectImageUrls}
-        onUploadImage={(fileStr, name, tags) => {
+        onUploadImage={async (fileStr, name, tags) => {
+          const { saveUserImage: persistImage } = await import('./services/imageService');
+          const saved = await persistImage(fileStr, name, tags);
           const newImg = {
-            id: uuidv4(),
-            url: fileStr,
-            name: name,
-            tags: tags,
+            ...saved,
             category: 'Images locales',
-            isUserUploaded: true
           };
           appState.setGallery((prev: any) => [...prev, newImg]);
-          handleSelectImage(fileStr);
+          handleSelectImage(saved.url);
         }}
         onDeleteImage={(id) => appState.setGallery((prev: any) => prev.filter((img: any) => img.id !== id))}
         onAddGalleryImage={(img) => appState.setGallery((prev: any) => [...prev, img])}

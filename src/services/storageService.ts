@@ -37,13 +37,45 @@ export const saveProject = async (state: AppState, fileName: string) => {
   linkElement.click();
 };
 
+
+const MAX_FILE_SIZE_MB = 50;
+
 export const loadProject = (file: File): Promise<AppState> => {
   return new Promise((resolve, reject) => {
+    // --- Sécurité (Risque 2) : limite de taille ---
+    if (file.size > MAX_FILE_SIZE_MB * 1024 * 1024) {
+      reject(new Error(`Le fichier dépasse la limite de ${MAX_FILE_SIZE_MB} Mo.`));
+      return;
+    }
+
     const reader = new FileReader();
     reader.onload = (event) => {
       try {
         const json = JSON.parse(event.target?.result as string);
-        // Basic validation could go here
+
+        // --- Sécurité (Risque 2) : validation de schéma minimal ---
+        if (!json || typeof json !== 'object' || Array.isArray(json)) {
+          throw new Error("Format de fichier invalide.");
+        }
+        if (json.sheets !== undefined && !Array.isArray(json.sheets)) {
+          throw new Error("Le champ 'sheets' doit être un tableau.");
+        }
+        if (json.cards !== undefined && !Array.isArray(json.cards)) {
+          throw new Error("Le champ 'cards' doit être un tableau.");
+        }
+
+        // --- Sécurité (Risque 4) : assainir logoSettings.linkUrl au chargement ---
+        if (json.logo && typeof json.logo.linkUrl === 'string') {
+          try {
+            const parsed = new URL(json.logo.linkUrl);
+            if (!['https:', 'http:'].includes(parsed.protocol)) {
+              json.logo.linkUrl = 'https://www.arasaac.org';
+            }
+          } catch {
+            json.logo.linkUrl = 'https://www.arasaac.org';
+          }
+        }
+
         resolve(json as AppState);
       } catch (e) {
         reject(e);

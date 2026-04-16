@@ -369,6 +369,40 @@ const ImagePickerModal: React.FC<ImagePickerModalProps> = ({
         }
     };
 
+    // --- URL VALIDATION (Risque 1) ---
+    const handleCustomUrlSubmit = () => {
+        const trimmed = customUrl.trim();
+        if (!trimmed) return;
+
+        // Refuser les schémas dangereux (javascript:, vbscript:, etc.)
+        const dangerous = /^(javascript|vbscript|data:text|data:application)/i;
+        if (dangerous.test(trimmed)) {
+            alert("URL non autorisée. Seules les URLs https://, http:// ou data:image/ sont acceptées.");
+            return;
+        }
+
+        // Valider le format via l'API URL native
+        try {
+            const parsed = new URL(trimmed);
+            const allowedProtocols = ['https:', 'http:', 'data:'];
+            if (!allowedProtocols.includes(parsed.protocol)) {
+                alert(`Protocole "${parsed.protocol}" non autorisé. Utilisez https:// ou http://.`);
+                return;
+            }
+            // Pour data:, vérifier que c'est bien une image
+            if (parsed.protocol === 'data:' && !trimmed.startsWith('data:image/')) {
+                alert("Seules les images sont acceptées en format data: (ex: data:image/png).");
+                return;
+            }
+        } catch {
+            alert("L'URL saisie n'est pas valide.");
+            return;
+        }
+
+        onSelectImage(trimmed);
+        setCustomUrl('');
+    };
+
     return (
         <div className="modal show d-block" style={{ backgroundColor: 'rgba(0,0,0,0.5)', zIndex: 10000 }} tabIndex={-1}>
             <div className="modal-dialog modal-xl" style={{ height: '90vh' }}>
@@ -598,9 +632,14 @@ const ImagePickerModal: React.FC<ImagePickerModalProps> = ({
                             {activeTab === 'url' && (
                                 <div className="p-3">
                                     <div className="input-group">
-                                        <input type="text" className="form-control" placeholder="https://..." value={customUrl} onChange={(e) => setCustomUrl(e.target.value)} />
-                                        <button className="btn btn-primary" onClick={() => onSelectImage(customUrl)}>Valider</button>
+                                        <input type="text" className="form-control" placeholder="https://..." value={customUrl} onChange={(e) => setCustomUrl(e.target.value)}
+                                            onKeyDown={(e) => e.key === 'Enter' && handleCustomUrlSubmit()} />
+                                        <button className="btn btn-primary" onClick={handleCustomUrlSubmit}>Valider</button>
                                     </div>
+                                    <small className="text-muted mt-2 d-block">
+                                        <i className="bi bi-shield-check me-1 text-success"></i>
+                                        Seules les URLs <code>https://</code>, <code>http://</code> et les images <code>data:image/</code> sont acceptées.
+                                    </small>
                                 </div>
                             )}
                         </div>

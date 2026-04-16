@@ -320,13 +320,34 @@ const Toolbar: React.FC<ToolbarProps> = ({
                     {logoSettings.visible && (
                         <div>
                             <label className="form-label small fw-bold text-secondary mb-1">URL du lien (image)</label>
-                            <input 
-                                type="text" 
-                                className="form-control form-control-sm mb-3" 
-                                value={logoSettings.linkUrl} 
-                                onChange={(e) => onLogoLinkChange(e.target.value)}
-                                placeholder="https://..."
-                            />
+                            <div className="input-group input-group-sm mb-3">
+                                <input 
+                                    type="text" 
+                                    className={`form-control form-control-sm ${
+                                        logoSettings.linkUrl && !/^https?:\/\//i.test(logoSettings.linkUrl) 
+                                            ? 'is-invalid' : ''
+                                    }`}
+                                    value={logoSettings.linkUrl} 
+                                    onChange={(e) => {
+                                        const val = e.target.value;
+                                        // Bloquer les schémas dangereux dès la saisie
+                                        if (/^(javascript|vbscript):/i.test(val)) return;
+                                        onLogoLinkChange(val);
+                                    }}
+                                    placeholder="https://..."
+                                />
+                                {logoSettings.linkUrl && (
+                                    <span className={`input-group-text ${/^https?:\/\//i.test(logoSettings.linkUrl) ? 'text-success' : 'text-danger'}`}>
+                                        <i className={`bi ${/^https?:\/\//i.test(logoSettings.linkUrl) ? 'bi-shield-check' : 'bi-shield-exclamation'}`}></i>
+                                    </span>
+                                )}
+                            </div>
+                            {logoSettings.linkUrl && !/^https?:\/\//i.test(logoSettings.linkUrl) && (
+                                <div className="text-danger small mb-2">
+                                    <i className="bi bi-exclamation-triangle me-1"></i>
+                                    L'URL doit commencer par <code>https://</code> ou <code>http://</code>
+                                </div>
+                            )}
                             {logoSettings.url && (
                                 <div className="text-center border rounded p-2 bg-white">
                                     <img src={logoSettings.url} alt="Logo Preview" style={{ maxHeight: '40px', maxWidth: '100%', objectFit: 'contain' }} />
