@@ -42,6 +42,7 @@ const FabricBoard: React.FC<FabricBoardProps> = ({
       height: paperSettings.height,
       width: paperSettings.width,
       backgroundColor: 'transparent',
+      uniformScaling: false, // Permettre le redimensionnement libre (non-proportionnel)
       // Permettre la sélection en mode edit ET visualize pour que les objets soient mobiles
       selection: true,
       preserveObjectStacking: true,

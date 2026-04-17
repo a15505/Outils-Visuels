@@ -69,6 +69,7 @@ const ImagePickerModal: React.FC<ImagePickerModalProps> = ({
     const [uploadName, setUploadName] = useState('');
     const [uploadTags, setUploadTags] = useState('');
     const [isDragging, setIsDragging] = useState(false);
+    const [showUploadMeta, setShowUploadMeta] = useState(false);
     const fileInputRef = useRef<HTMLInputElement>(null);
 
     // AI State
@@ -309,8 +310,14 @@ const ImagePickerModal: React.FC<ImagePickerModalProps> = ({
                                 setUploadPreview(res);
                                 setUploadName("Image_Collee");
                             } else if (activeTab === 'ai') {
-                                setAiResultPreview(res);
-                                if (!aiFilename) setAiFilename("Resultat_IA");
+                                // Priorité au résultat si une source existe déjà, sinon on remplit la source
+                                if (!selectedBaseImg) {
+                                    setSelectedBaseImg({ url: res, name: "Source_Collee" });
+                                    setAiFilename("Modif_Source");
+                                } else {
+                                    setAiResultPreview(res);
+                                    if (!aiFilename) setAiFilename("Resultat_IA");
+                                }
                             }
                         };
                         reader.readAsDataURL(blob);
@@ -405,13 +412,13 @@ const ImagePickerModal: React.FC<ImagePickerModalProps> = ({
 
     return (
         <div className="modal show d-block" style={{ backgroundColor: 'rgba(0,0,0,0.5)', zIndex: 10000 }} tabIndex={-1}>
-            <div className="modal-dialog modal-xl" style={{ height: '90vh' }}>
-                <div className="modal-content h-100">
+            <div className="modal-dialog modal-xl modal-dialog-centered modal-dialog-scrollable" style={{ maxHeight: '95vh', margin: 'auto' }}>
+                <div className="modal-content" style={{ height: 'auto', maxHeight: '95vh' }}>
                     <div className="modal-header">
                         <h5 className="modal-title">Médiathèque</h5>
                         <button type="button" className="btn-close" onClick={onClose}></button>
                     </div>
-                    <div className="modal-body d-flex flex-column overflow-hidden">
+                    <div className="modal-body d-flex flex-column">
 
                         <ul className="nav nav-tabs mb-3 flex-shrink-0">
                             <li className="nav-item"><button className={`nav-link ${activeTab === 'gallery' ? 'active' : ''}`} onClick={() => setActiveTab('gallery')}><i className="bi bi-images me-2"></i>Galerie</button></li>
@@ -421,7 +428,7 @@ const ImagePickerModal: React.FC<ImagePickerModalProps> = ({
                             <li className="nav-item"><button className={`nav-link ${activeTab === 'url' ? 'active' : ''}`} onClick={() => setActiveTab('url')}><i className="bi bi-link-45deg me-2"></i>URL</button></li>
                         </ul>
 
-                        <div className="tab-content flex-grow-1 overflow-hidden d-flex flex-column">
+                        <div className="tab-content flex-grow-1 d-flex flex-column">
                             {/* ... (Contenu inchangé) ... */}
                             {/* --- TAB: GALLERY --- */}
                             {activeTab === 'gallery' && (
@@ -448,7 +455,7 @@ const ImagePickerModal: React.FC<ImagePickerModalProps> = ({
                                             ))}
                                         </div>
                                     )}
-                                    <div className="row g-4 overflow-auto flex-grow-1 p-2" style={{ maxHeight: '60vh' }}>
+                                    <div className="row g-4 p-2">
                                         {filteredImages.length > 0 ? (
                                             filteredImages.map((img) => (
                                                 <div key={img.id} className="col-6 col-md-3 col-lg-2 position-relative">
@@ -461,8 +468,21 @@ const ImagePickerModal: React.FC<ImagePickerModalProps> = ({
                                                         </div>
                                                     </div>
                                                     {img.isUserUploaded && (
-                                                        <button className="btn btn-danger btn-sm position-absolute top-0 end-0 m-1 p-0 px-1 shadow" onClick={(e) => { e.stopPropagation(); if (confirm('Supprimer ?')) onDeleteImage(img.id); }}><i className="bi bi-x"></i></button>
+                                                        <button className="btn btn-danger btn-sm position-absolute top-0 end-0 m-1 p-0 px-1 shadow transition-all" onClick={(e) => { e.stopPropagation(); if (confirm('Supprimer ?')) onDeleteImage(img.id); }} style={{ zIndex: 5 }}><i className="bi bi-x"></i></button>
                                                     )}
+                                                    <button 
+                                                        className="btn btn-warning btn-sm position-absolute top-0 start-0 m-1 p-0 px-1 shadow transition-all" 
+                                                        title="Modifier avec l'IA"
+                                                        style={{ zIndex: 5, fontSize: '0.8rem' }}
+                                                        onClick={(e) => { 
+                                                            e.stopPropagation(); 
+                                                            setSelectedBaseImg({ url: img.url, name: img.name });
+                                                            setAiFilename("Modif_" + img.name);
+                                                            setActiveTab('ai');
+                                                        }}
+                                                    >
+                                                        <i className="bi bi-stars"></i>
+                                                    </button>
                                                 </div>
                                             ))
                                         ) : (
@@ -487,14 +507,28 @@ const ImagePickerModal: React.FC<ImagePickerModalProps> = ({
                                             <label className="form-check-label small" htmlFor="colorToggle">Noir & Blanc</label>
                                         </div>
                                     </div>
-                                    <div className="row g-4 overflow-auto flex-grow-1 p-2">
+                                    <div className="row g-4 p-2">
                                         {arasaacResults.map(item => (
                                             <div key={item._id} className="col-6 col-md-3 col-lg-2">
-                                                <div className="card h-100 shadow-sm cursor-pointer border-0" onClick={() => handleSelectArasaac(item)}>
+                                                <div className="card h-100 shadow-sm cursor-pointer border-0 position-relative" onClick={() => handleSelectArasaac(item)}>
                                                     <div className="p-3 bg-white d-flex align-items-center justify-content-center" style={{ height: '150px' }}>
                                                         <img src={`https://api.arasaac.org/api/pictograms/${item._id}?color=${searchColor}`} className="img-fluid" style={{ maxHeight: '100%' }} />
                                                     </div>
                                                     <div className="card-footer bg-light p-2 text-center"><small className="fw-bold text-truncate d-block">{item.keywords?.[0]?.keyword}</small></div>
+                                                    <button 
+                                                        className="btn btn-warning btn-sm position-absolute top-0 start-0 m-1 p-0 px-1 shadow transition-all" 
+                                                        title="Modifier avec l'IA"
+                                                        style={{ zIndex: 5, fontSize: '0.8rem' }}
+                                                        onClick={(e) => { 
+                                                            e.stopPropagation(); 
+                                                            const name = item.keywords?.[0]?.keyword || "Picto";
+                                                            setSelectedBaseImg({ url: `https://api.arasaac.org/api/pictograms/${item._id}?color=true`, name });
+                                                            setAiFilename("Modif_" + name);
+                                                            setActiveTab('ai');
+                                                        }}
+                                                    >
+                                                        <i className="bi bi-stars"></i>
+                                                    </button>
                                                 </div>
                                             </div>
                                         ))}
@@ -508,6 +542,7 @@ const ImagePickerModal: React.FC<ImagePickerModalProps> = ({
                                     {/* 1. SOURCE */}
                                     <div className="col-md-4 border-end d-flex flex-column">
                                         <label className="form-label fw-bold text-primary">1. Image Source</label>
+                                        
                                         <div className="input-group input-group-sm mb-2">
                                             <input type="text" className="form-control" placeholder="Chercher picto..." value={aiSearchQuery} onChange={(e) => setAiSearchQuery(e.target.value)} onKeyDown={(e) => e.key === 'Enter' && handleAiArasaacSearch()} />
                                             <button className="btn btn-outline-primary" onClick={handleAiArasaacSearch}><i className="bi bi-search"></i></button>
@@ -525,9 +560,10 @@ const ImagePickerModal: React.FC<ImagePickerModalProps> = ({
                                         </div>
 
                                         {selectedBaseImg && (
-                                            <div className="text-center p-2 bg-light rounded border">
+                                            <div className="text-center p-2 bg-light rounded border position-relative">
                                                 <small className="d-block text-muted mb-1">Sélectionnée :</small>
                                                 <img src={selectedBaseImg.url} style={{ height: '60px' }} className="img-thumbnail" />
+                                                <button className="btn btn-danger btn-sm position-absolute top-0 end-0 m-1 rounded-circle p-1" style={{ width: '24px', height: '24px', lineHeight: '10px' }} onClick={() => setSelectedBaseImg(null)}><i className="bi bi-x"></i></button>
                                             </div>
                                         )}
                                     </div>
@@ -597,10 +633,15 @@ const ImagePickerModal: React.FC<ImagePickerModalProps> = ({
                             {activeTab === 'upload' && (
                                 <div className="p-3 overflow-auto h-100">
                                     <div className="row">
-                                        <div className="col-md-6 border-end">
-                                            <label className="form-label fw-bold">1. Sélectionner une image</label>
+                                        <div className={showUploadMeta ? "col-md-6 border-end d-flex flex-column" : "col-md-12 d-flex flex-column"}>
+                                            <div className="d-flex justify-content-between align-items-center mb-2">
+                                                <label className="form-label fw-bold mb-0">1. Sélectionner une image</label>
+                                                <button className="btn btn-sm btn-link text-secondary p-0" title="Afficher les options d'export et métadonnées" onClick={() => setShowUploadMeta(!showUploadMeta)}>
+                                                    <i className="bi bi-three-dots-vertical"></i>
+                                                </button>
+                                            </div>
                                             <div
-                                                className={`p-4 text-center border border-2 border-dashed rounded mb-3 transition-all ${isDragging ? 'border-primary bg-light-subtle' : 'bg-light'}`}
+                                                className={`p-4 text-center border border-2 border-dashed rounded mb-3 transition-all flex-grow-1 ${isDragging ? 'border-primary bg-light-subtle' : 'bg-light'}`}
                                                 onDragOver={handleDragOver} onDragLeave={handleDragLeave} onDrop={handleDrop}
                                                 style={{ minHeight: '200px', display: 'flex', flexDirection: 'column', alignItems: 'center', justifyContent: 'center' }}
                                             >
@@ -614,16 +655,25 @@ const ImagePickerModal: React.FC<ImagePickerModalProps> = ({
                                                 )}
                                                 <input ref={fileInputRef} type="file" className="form-control mt-3" accept="image/*" onChange={handleFileSelect} />
                                             </div>
+                                            <button className="btn btn-primary w-100" disabled={!uploadPreview || !uploadName} onClick={handleImport}>
+                                                <i className="bi bi-box-arrow-in-down me-2"></i>Importer dans le projet
+                                            </button>
                                         </div>
-                                        <div className="col-md-6">
-                                            <label className="form-label fw-bold">2. Métadonnées</label>
-                                            <div className="mb-3"><label className="form-label">Nom</label><input type="text" className="form-control" value={uploadName} onChange={(e) => setUploadName(e.target.value)} disabled={!uploadPreview} /></div>
-                                            <div className="mb-3"><label className="form-label">Tags</label><input type="text" className="form-control" value={uploadTags} onChange={(e) => setUploadTags(e.target.value)} disabled={!uploadPreview} /></div>
-                                            <div className="d-flex gap-2">
-                                                <button className="btn btn-primary w-50" disabled={!uploadPreview || !uploadName} onClick={handleImport}>Importer</button>
-                                                <button className="btn btn-outline-success w-50" disabled={!uploadPreview || !uploadName} onClick={() => downloadImageHelper(uploadPreview!, uploadName, uploadTags)}>Exporter</button>
+                                        {showUploadMeta && (
+                                            <div className="col-md-6">
+                                                <div className="d-flex justify-content-between align-items-center mb-2">
+                                                    <label className="form-label fw-bold mb-0">2. Métadonnées & Export</label>
+                                                    <button className="btn btn-sm btn-close" onClick={() => setShowUploadMeta(false)}></button>
+                                                </div>
+                                                <div className="mb-3"><label className="form-label">Nom</label><input type="text" className="form-control" value={uploadName} onChange={(e) => setUploadName(e.target.value)} disabled={!uploadPreview} /></div>
+                                                <div className="mb-3"><label className="form-label">Tags</label><input type="text" className="form-control" value={uploadTags} onChange={(e) => setUploadTags(e.target.value)} disabled={!uploadPreview} /></div>
+                                                <div className="d-grid">
+                                                    <button className="btn btn-outline-success" disabled={!uploadPreview || !uploadName} onClick={() => downloadImageHelper(uploadPreview!, uploadName, uploadTags)}>
+                                                        <i className="bi bi-download me-2"></i>Exporter Localement
+                                                    </button>
+                                                </div>
                                             </div>
-                                        </div>
+                                        )}
                                     </div>
                                 </div>
                             )}
