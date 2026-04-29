@@ -20,6 +20,9 @@ import { snapToGrid, getFabricBorderIntersection } from './utils/geometry';
 import { addShapeToCanvas, addImageToCanvas, toggleImageCircularClip, updateGroupMarkers, applyImageFill } from './utils/fabricShapes';
 import { useAppState } from './hooks/useAppState';
 
+// Propriétés custom Fabric.js à inclure dans clone() — doit correspondre à useAppState.ts
+const FABRIC_CUSTOM_PROPS = ['id', 'data', 'fromId', 'toId', 'isConnection'];
+
 
 // --- Sécurité (Risque 4) : assainit les URLs dynamiques utilisées comme href ---
 const sanitizeLogoUrl = (url: string | undefined): string => {
@@ -86,9 +89,14 @@ const App: React.FC = () => {
     fabricCanvasRef.current.clear();
     fabricCanvasRef.current.setBackgroundColor('transparent', () => fabricCanvasRef.current.renderAll());
 
+    // Réinitialiser la sélection React lors d'un changement de feuille
+    setSelectedFabricData(null);
+
     const sheetToLoad = appState.sheets.find(s => s.id === appState.activeSheetId);
     if (sheetToLoad && sheetToLoad.canvasState) {
       fabricCanvasRef.current.loadFromJSON(sheetToLoad.canvasState, () => {
+        // S'assurer que oCoords est calculé sur tous les objets avant tout rendu
+        fabricCanvasRef.current.getObjects().forEach((obj: any) => obj.setCoords());
         fabricCanvasRef.current.renderAll();
         appState.updateFabricFonts(appState.globalFont);
       });
@@ -265,19 +273,32 @@ const App: React.FC = () => {
     const active = canvas.getActiveObject();
     if (active) {
       appState.saveToHistory();
+      // Fabric.js n'inclut pas les propriétés custom dans clone() par défaut.
+      // Il faut les lister explicitement pour que id, data, etc. soient copiés.
       active.clone((cloned: any) => {
         canvas.discardActiveObject();
         cloned.set({ left: cloned.left + 20, top: cloned.top + 20, evented: true });
         if (cloned.type === 'activeSelection') {
           cloned.canvas = canvas;
-          cloned.forEachObject((obj: any) => canvas.add(obj));
+          cloned.forEachObject((obj: any) => {
+            // Nouveau id pour chaque sous-objet pour éviter les conflits
+            obj.set('id', uuidv4());
+            obj.setCoords();
+            canvas.add(obj);
+          });
           cloned.setCoords();
         } else {
+          // Nouveau id pour éviter les conflits avec l'original
+          cloned.set('id', uuidv4());
           canvas.add(cloned);
+          // setCoords() doit être appelé AVANT setActiveObject pour que
+          // oCoords soit disponible lors de l'événement selection:created
+          cloned.setCoords();
         }
         canvas.setActiveObject(cloned);
         canvas.requestRenderAll();
-      });
+        appState.saveFabricToCurrentSheet();
+      }, FABRIC_CUSTOM_PROPS);
     }
   };
 

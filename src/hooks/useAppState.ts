@@ -3,6 +3,10 @@ import { v4 as uuidv4 } from 'uuid';
 import { AppState, Sheet, PaperSettings, PaperType, Orientation, ViewMode, EditSubMode, FontFamily, CardData, FloatingLabel, LogoSettings, GalleryImage } from '../types';
 import { PAPER_SIZES } from '../constants';
 
+// Propriétés custom Fabric.js à inclure dans toJSON() et clone()
+// Sans cette liste, id/data/etc. sont perdus lors de la sauvegarde, du chargement et du undo/redo
+const FABRIC_CUSTOM_PROPS = ['id', 'data', 'fromId', 'toId', 'isConnection'];
+
 export const useAppState = (fabricCanvasRef: React.MutableRefObject<any>) => {
   const [projectTitle, setProjectTitle] = useState("Mon Projet");
   
@@ -37,7 +41,7 @@ export const useAppState = (fabricCanvasRef: React.MutableRefObject<any>) => {
 
   const saveFabricToCurrentSheet = () => {
     if (fabricCanvasRef.current && activeSheetId) {
-        const json = fabricCanvasRef.current.toJSON();
+        const json = fabricCanvasRef.current.toJSON(FABRIC_CUSTOM_PROPS);
         setSheets(prev => prev.map(s => s.id === activeSheetId ? { ...s, canvasState: json } : s));
     }
   };
@@ -63,7 +67,7 @@ export const useAppState = (fabricCanvasRef: React.MutableRefObject<any>) => {
   const getCurrentStateSnapshot = useCallback((): AppState => {
     let currentCanvasState = null;
     if (fabricCanvasRef.current) {
-        currentCanvasState = fabricCanvasRef.current.toJSON();
+        currentCanvasState = fabricCanvasRef.current.toJSON(FABRIC_CUSTOM_PROPS);
     }
     const currentSheetsSnapshot = sheets.map(s => 
         s.id === activeSheetId ? { ...s, canvasState: currentCanvasState } : s
@@ -108,6 +112,7 @@ export const useAppState = (fabricCanvasRef: React.MutableRefObject<any>) => {
     const targetSheet = snapshot.sheets.find(s => s.id === snapshot.activeSheetId);
     if (targetSheet && targetSheet.canvasState) {
         fabricCanvasRef.current?.loadFromJSON(targetSheet.canvasState, () => {
+            fabricCanvasRef.current?.getObjects().forEach((obj: any) => obj.setCoords());
             fabricCanvasRef.current?.renderAll();
             updateFabricFonts(snapshot.globalFont || 'Ubuntu');
             isHistoryAction.current = false;
@@ -212,7 +217,7 @@ export const useAppState = (fabricCanvasRef: React.MutableRefObject<any>) => {
     if (!sheet) return;
     // If it's the active sheet, grab current canvas state
     const exportData = id === activeSheetId && fabricCanvasRef.current
-      ? { ...sheet, canvasState: fabricCanvasRef.current.toJSON() }
+      ? { ...sheet, canvasState: fabricCanvasRef.current.toJSON(FABRIC_CUSTOM_PROPS) }
       : sheet;
     const blob = new Blob([JSON.stringify(exportData, null, 2)], { type: 'application/json' });
     const url = URL.createObjectURL(blob);

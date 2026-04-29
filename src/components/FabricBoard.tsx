@@ -198,6 +198,8 @@ const FabricBoard: React.FC<FabricBoardProps> = ({
     if (canvasStateJson) {
         isInternalUpdate.current = true;
         canvas.loadFromJSON(canvasStateJson, () => {
+            // S'assurer que oCoords est calculé sur tous les objets
+            canvas.getObjects().forEach((obj: any) => obj.setCoords());
             canvas.renderAll();
             isInternalUpdate.current = false;
         });
