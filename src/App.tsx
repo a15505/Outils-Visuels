@@ -521,6 +521,7 @@ const App: React.FC = () => {
       }
     }
     if (props.fontFamily !== undefined) active.set('fontFamily', props.fontFamily);
+    if (props.fontWeight !== undefined) active.set('fontWeight', props.fontWeight);
     
     if (props.textPadding !== undefined) active.set('textPadding', props.textPadding);
     if (props.backgroundColor !== undefined) active.set('backgroundColor', props.backgroundColor);
@@ -641,8 +642,16 @@ const App: React.FC = () => {
         }}
         onSave={handleSave}
         onOpen={handleLoad}
-        onExportPdf={() => exportToPdf('canvas-container', appState.paperSettings, appState.projectTitle)}
-        onExportPng={() => exportToPng('canvas-container', appState.projectTitle)}
+        onExportPdf={() => {
+          const sheetName = appState.sheets.find(s => s.id === appState.activeSheetId)?.name || '';
+          const fileName = sheetName ? `${appState.projectTitle} - ${sheetName}` : appState.projectTitle;
+          exportToPdf('canvas-container', appState.paperSettings, fileName);
+        }}
+        onExportPng={() => {
+          const sheetName = appState.sheets.find(s => s.id === appState.activeSheetId)?.name || '';
+          const fileName = sheetName ? `${appState.projectTitle} - ${sheetName}` : appState.projectTitle;
+          exportToPng('canvas-container', fileName);
+        }}
         paperType={appState.paperType} onPaperChange={(t) => { appState.saveToHistory(); appState.setPaperType(t); }}
         orientation={appState.orientation} onOrientationChange={(o) => { appState.saveToHistory(); appState.setOrientation(o); }}
         viewMode={appState.viewMode} onViewModeChange={appState.setViewMode}
@@ -656,6 +665,10 @@ const App: React.FC = () => {
         onAddSheet={appState.handleAddSheet}
         onDeleteSheet={appState.handleDeleteSheet}
         onRenameSheet={appState.handleRenameSheet}
+        onDuplicateSheet={appState.handleDuplicateSheet}
+        onMoveSheet={appState.handleMoveSheet}
+        onExportSheet={appState.handleExportSheet}
+        onImportSheet={appState.handleImportSheet}
         logoSettings={appState.logoSettings}
         onToggleLogoVisibility={() => { appState.saveToHistory(); appState.setLogoSettings({ ...appState.logoSettings, visible: !appState.logoSettings.visible }) }}
         onPickLogo={() => { setPickerMode('logo'); setModalOpen(true); }}
@@ -873,14 +886,18 @@ const App: React.FC = () => {
         galleryImages={appState.gallery}
         projectImageUrls={projectImageUrls}
         onUploadImage={async (fileStr, name, tags) => {
-          const { saveUserImage: persistImage } = await import('./services/imageService');
-          const saved = await persistImage(fileStr, name, tags);
-          const newImg = {
-            ...saved,
-            category: 'Images locales',
-          };
-          appState.setGallery((prev: any) => [...prev, newImg]);
-          handleSelectImage(saved.url);
+          try {
+            const { saveUserImage: persistImage } = await import('./services/imageService');
+            const saved = await persistImage(fileStr, name, tags);
+            const newImg = {
+              ...saved,
+              category: 'Images locales',
+            };
+            appState.setGallery((prev: any) => [...prev, newImg]);
+            handleSelectImage(saved.url);
+          } catch (err: any) {
+            alert(err.message || "Erreur lors de l'importation de l'image.");
+          }
         }}
         onDeleteImage={(id) => appState.setGallery((prev: any) => prev.filter((img: any) => img.id !== id))}
         onAddGalleryImage={(img) => appState.setGallery((prev: any) => [...prev, img])}

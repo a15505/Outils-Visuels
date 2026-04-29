@@ -1,0 +1,269 @@
+================================================================================
+ AUDIT DE SÉCURITÉ APPLICATIF WEB — OUTILS VISUELS (Version V25)
+ Date         : 2026-04-29
+ Périmètre    : Code source React/TypeScript (src/), index.html, services/
+ Méthodologie : Revue statique du code source (SAST)
+================================================================================
+
+LÉGENDE DES NIVEAUX DE RISQUE
+  [CRITIQUE]  Exploitation directe possible, impact élevé
+  [ÉLEVÉ]     Exploitable sous certaines conditions, impact significatif
+  [MOYEN]     Risque modéré, exploitation indirecte
+  [FAIBLE]    Bonne pratique manquante, impact limité
+  [INFO]      Observation positive / bonne pratique déjà en place
+
+================================================================================
+SECTION 1 — CHARGEMENT DES RESSOURCES EXTERNES (index.html)
+================================================================================
+
+[INFO]  SRI (Subresource Integrity) en place sur Bootstrap CSS/JS et Bootstrap Icons.
+        Les balises <link> et <script> CDN utilisent les attributs integrity= et
+        crossorigin="anonymous", ce qui protège contre la substitution malveillante
+        de fichiers CDN.
+        Fichiers concernés : bootstrap@5.3.0, bootstrap-icons@1.11.3
+
+[INFO]  Fabric.js (5.3.1) et Piexifjs (1.0.6) chargés depuis cdnjs.cloudflare.com
+        avec hachages SRI valides. Correct.
+
+[MOYEN] Absence d'en-tête Content-Security-Policy (CSP).
+        L'application ne définit pas de CSP via balise <meta> ni d'en-têtes HTTP
+        côté serveur. Sans CSP, un attaquant qui trouverait un vecteur XSS
+        pourrait exécuter du JavaScript arbitraire sans restriction.
+
+        Recommandation : Ajouter dans index.html :
+          <meta http-equiv="Content-Security-Policy"
+                content="default-src 'self';
+                         script-src 'self' https://cdn.jsdelivr.net https://cdnjs.cloudflare.com;
+                         style-src 'self' 'unsafe-inline' https://cdn.jsdelivr.net https://fonts.googleapis.com;
+                         img-src 'self' data: https: blob:;
+                         font-src 'self' https://fonts.gstatic.com;
+                         connect-src 'self' https://api.arasaac.org;">
+
+[MOYEN] Import Map avec origines externes non protégées par SRI.
+        Le bloc <script type="importmap"> référence des modules via esm.sh
+        (react, jspdf, html2canvas, uuid, react-draggable) sans aucun hachage
+        d'intégrité. Si esm.sh est compromis, un script malveillant pourrait
+        être injecté dans l'application.
+
+        Recommandation : Utiliser un bundler (Vite, déjà configuré) pour
+        inclure ces dépendances localement plutôt que via importmap CDN.
+        En production (dist/), Vite résout déjà ce problème — mais en
+        développement direct depuis index.html, le risque existe.
+
+[FAIBLE] Absence de balise <meta name="referrer">.
+        Les requêtes vers api.arasaac.org (images et recherche) transmettent
+        l'URL complète dans le Referer. Recommandation : ajouter
+        <meta name="referrer" content="strict-origin-when-cross-origin">.
+
+================================================================================
+SECTION 2 — VALIDATION ET ASSAINISSEMENT DES ENTRÉES UTILISATEUR
+================================================================================
+
+[INFO]  Validation des URLs personnalisées (ImagePickerModal.tsx, ligne ~380).
+        La fonction handleCustomUrlSubmit bloque les schémas javascript:,
+        vbscript:, data:text et data:application. Elle utilise l'API URL native
+        pour valider le format et restreint les protocoles à https:, http:, data:.
+        Bonne protection contre l'injection d'URLs dangereuses.
+
+[INFO]  Assainissement de logoSettings.linkUrl au chargement de projet
+        (storageService.ts, ligne ~68). Le linkUrl est parsé via new URL() et
+        rejeté si le protocole n'est pas http: ou https:. Bonne pratique.
+
+[INFO]  Assainissement de logoSettings.linkUrl à la saisie (Toolbar.tsx, ligne ~334).
+        La regex /^(javascript|vbscript):/i bloque les schémas dangereux
+        immédiatement lors de la frappe. Correct.
+
+[INFO]  La fonction sanitizeLogoUrl dans App.tsx (ligne ~25) assainit l'URL avant
+        utilisation dans un href. Bonne pratique défensive en profondeur.
+
+[MOYEN] Absence de validation des champs texte libres contre les injections HTML.
+        Les champs card.title (CardNode.tsx), label.text (FloatingText.tsx) et
+        les noms de fichiers / tags dans ImagePickerModal sont affichés via JSX
+        (React échappe automatiquement le HTML dans le rendu), ce qui protège
+        contre le XSS DOM dans le contexte React.
+        CEPENDANT : ces valeurs sont sérialisées en JSON et rechargées dans
+        Fabric.js via fabricCanvasRef.current.loadFromJSON(). Fabric.js n'est
+        pas React — si une valeur de texte contient du HTML ou des caractères
+        de contrôle, l'impact dépend de la version de Fabric.js utilisée.
+
+        Recommandation : Assainir les entrées texte stockées dans le JSON
+        avec DOMPurify (déjà inclus via purify.es) avant persistance.
+
+[MOYEN] Données de la galerie locale lues depuis localStorage sans validation
+        de schéma (imageService.ts, ligne ~41).
+        getUserImages() effectue un JSON.parse() direct sans vérifier la
+        structure des objets retournés. Un contenu malveillant dans le
+        localStorage (XSS stocké, manipulation manuelle) pourrait injecter
+        des données inattendues dans l'état React.
+
+        Recommandation : Ajouter une validation de schéma minimal sur chaque
+        objet GalleryImage lu depuis le localStorage (vérifier que url, name,
+        id sont des chaînes, tags est un tableau, etc.).
+
+[FAIBLE] Noms de fichiers construits à partir de données utilisateur (exportService.ts).
+        sanitizeFileName() nettoie correctement les caractères spéciaux pour
+        l'export PDF/PNG. La même logique est appliquée pour l'export de feuilles
+        dans useAppState.ts avec .replace(/[^a-z0-9]/gi, '_'). Correct.
+
+[FAIBLE] Les tags et noms saisis par l'utilisateur dans ImagePickerModal (uploadName,
+        uploadTags, aiFilename, aiTags) ne sont pas limités en longueur.
+        Un utilisateur pourrait saisir des chaînes très longues qui affectent
+        les performances ou causent des problèmes de stockage localStorage.
+
+        Recommandation : Ajouter maxLength sur ces champs <input>.
+
+================================================================================
+SECTION 3 — CHARGEMENT DE FICHIERS ET DONNÉES EXTERNES
+================================================================================
+
+[INFO]  Limite de taille de fichier pour le chargement de projet (storageService.ts).
+        MAX_FILE_SIZE_MB = 50 Mo. Les fichiers plus grands sont rejetés avant lecture.
+        Bonne protection contre les attaques par déni de service local.
+
+[INFO]  Validation de schéma minimal sur le fichier projet chargé (storageService.ts).
+        Vérification que json est un objet, que sheets est un tableau si présent,
+        que cards est un tableau si présent. Protège contre les fichiers malformés.
+
+[MOYEN] Compression d'image via Canvas sans validation du type MIME réel (imageService.ts).
+        compressImageDataUrl() vérifie que la data URL commence par "data:image/"
+        mais ne valide pas le type MIME réel du contenu. Un fichier SVG avec
+        contenu JavaScript intégré commençant par "data:image/svg+xml" passerait
+        le filtre et serait stocké tel quel (la condition !dataUrl.startsWith('data:image/')
+        retourne la chaîne telle quelle si ce n'est pas une image, mais accepte SVG).
+
+        Recommandation : Exclure explicitement data:image/svg+xml de la liste
+        des types acceptés, ou convertir systématiquement vers JPEG/PNG via Canvas
+        (ce que fait déjà compressImageDataUrl pour les images bitmap).
+
+[MOYEN] Chargement de l'index de galerie locale sans validation (ImagePickerModal.tsx).
+        Le fichier ./galerie/images_index.json est chargé et mappé directement
+        sur des objets GalleryImage sans valider les champs. Si ce fichier était
+        compromis (ex : serveur web compromis), les URLs malveillantes qu'il
+        contient pourraient être utilisées comme src d'images.
+
+        Recommandation : Valider que item.file et item.thumbnail sont des
+        chemins relatifs simples (pas d'URL absolues, pas de ../../../).
+
+[MOYEN] Importation de feuille (handleImportSheet dans useAppState.ts) avec
+        validation minimale. Seule la présence du champ cards (Array.isArray)
+        est vérifiée. Un fichier malveillant pourrait inclure un canvasState
+        avec des objets Fabric.js non conformes, potentiellement exploitables
+        lors du loadFromJSON().
+
+        Recommandation : Ajouter une validation plus stricte du canvasState
+        avant de l'injecter dans Fabric (vérifier que objects est un tableau,
+        limiter les types d'objets autorisés).
+
+[FAIBLE] Le FileReader utilisé pour l'importation de feuille ne limite pas la
+        taille du fichier (handleImportSheet). Contrairement au loadProject
+        principal qui vérifie MAX_FILE_SIZE_MB, l'import de feuille n'a pas
+        de garde-fou similaire.
+
+        Recommandation : Ajouter une vérification file.size avant lecture.
+
+================================================================================
+SECTION 4 — STOCKAGE LOCAL (localStorage)
+================================================================================
+
+[INFO]  Les images utilisateur sont compressées avant stockage (imageService.ts).
+        Réduction à 1200px max, qualité JPEG 0.85. Protège contre l'épuisement
+        du localStorage par des images haute résolution.
+
+[MOYEN] Le state complet du projet (incluant potentiellement des URLs de données
+        volumineuses) est sérialisé en JSON et proposé au téléchargement mais
+        n'est pas stocké dans localStorage — ce qui est un choix architectural
+        correct. Cependant, la galerie utilisateur stockée dans localStorage
+        (STORAGE_KEY = 'mapper_pro_user_gallery') peut croître indéfiniment
+        si de nombreuses images compressées sont ajoutées.
+
+        Recommandation : Implémenter une limite sur le nombre d'images
+        utilisateur stockées (ex : 50 images max) ou afficher l'utilisation.
+
+================================================================================
+SECTION 5 — COMMUNICATION RÉSEAU
+================================================================================
+
+[INFO]  Les requêtes vers l'API ARASAAC utilisent encodeURIComponent() pour
+        encoder le terme de recherche (ImagePickerModal.tsx, ligne ~154).
+        Protège contre l'injection dans l'URL.
+
+[FAIBLE] Absence de timeout sur les requêtes fetch vers api.arasaac.org.
+        Une requête bloquée indéfiniment peut laisser l'interface dans un état
+        "chargement" permanent sans retour à l'utilisateur.
+
+        Recommandation : Utiliser AbortController avec un timeout (ex : 10s).
+
+[FAIBLE] Les images ARASAAC chargées dans Fabric.js utilisent crossOrigin: 'anonymous'
+        (App.tsx, ligne ~618). Correct pour les requêtes CORS. Vérifier que
+        le serveur ARASAAC renvoie bien les en-têtes CORS appropriés
+        (Access-Control-Allow-Origin: *) — si non, html2canvas échouera
+        à l'export.
+
+================================================================================
+SECTION 6 — DÉPENDANCES (npm audit)
+================================================================================
+
+[MOYEN] postcss < 8.5.10 — XSS via </style> non échappé dans la sortie
+        CSS Stringify (GHSA-qx2v-qp2m-jg93).
+        Correctif disponible : npm audit fix (non-cassant).
+
+[MOYEN] uuid < 14.0.0 — Absence de vérification des limites du buffer dans
+        v3/v5/v6 lorsque buf est fourni (GHSA-w5hq-g745-h8pq).
+        Correctif : npm audit fix --force (changement majeur vers uuid@14).
+        ATTENTION : uuid@14 modifie l'API — vérifier la compatibilité avec
+        les usages de uuidv4() dans le code avant mise à jour.
+
+================================================================================
+SECTION 7 — BONNES PRATIQUES OBSERVÉES (Récapitulatif positif)
+================================================================================
+
+  ✓ Utilisation de React JSX pour le rendu — protection automatique contre XSS DOM
+  ✓ SRI sur tous les scripts CDN dans index.html
+  ✓ Validation des URLs avant utilisation (protocoles, format)
+  ✓ Assainissement de logoSettings.linkUrl à la saisie ET au chargement
+  ✓ Limite de taille sur les fichiers projet importés (50 Mo)
+  ✓ Validation de schéma minimal sur les fichiers projet chargés
+  ✓ Compression et redimensionnement des images avant stockage localStorage
+  ✓ Utilisation de encodeURIComponent() pour les requêtes API externes
+  ✓ Utilisation de crossOrigin: 'anonymous' pour le chargement d'images CORS
+  ✓ DOMPurify inclus dans le bundle (purify.es) — disponible pour usage étendu
+
+================================================================================
+RÉSUMÉ DES RISQUES
+================================================================================
+
+  Niveau      | Nombre | Priorité de correction
+  ------------|--------|------------------------
+  CRITIQUE    |   0    | —
+  ÉLEVÉ       |   0    | —
+  MOYEN       |   8    | Avant déploiement en production
+  FAIBLE      |   6    | Dans les prochaines itérations
+  INFO/Positif|   9    | —
+
+================================================================================
+ACTIONS PRIORITAIRES RECOMMANDÉES
+================================================================================
+
+  1. [MOYEN] Ajouter un Content-Security-Policy dans index.html
+  2. [MOYEN] Valider le schéma des données lues depuis localStorage
+  3. [MOYEN] Exclure SVG des types acceptés pour le stockage d'images
+  4. [MOYEN] Renforcer la validation du canvasState lors de l'import de feuille
+  5. [MOYEN] Corriger postcss via : npm audit fix
+  6. [MOYEN] Valider les chemins dans images_index.json au chargement
+
+================================================================================
+ Fin de l'audit — RÉCIT SED / Outils Visuels V25
+================================================================================
+# npm audit report
+
+uuid  <14.0.0
+Severity: moderate
+uuid: Missing buffer bounds check in v3/v5/v6 when buf is provided - https://github.com/advisories/GHSA-w5hq-g745-h8pq
+fix available via `npm audit fix --force`
+Will install uuid@14.0.0, which is a breaking change
+node_modules/uuid
+
+1 moderate severity vulnerability
+
+To address all issues (including breaking changes), run:
+  npm audit fix --force

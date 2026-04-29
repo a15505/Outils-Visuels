@@ -4,6 +4,11 @@
   <head>
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <!-- Sécurité : Politique de référencement -->
+    <meta name="referrer" content="strict-origin-when-cross-origin">
+    <!-- Sécurité : Content Security Policy -->
+    <meta http-equiv="Content-Security-Policy"
+          content="default-src 'self'; script-src 'self' 'unsafe-eval' https://cdn.jsdelivr.net https://cdnjs.cloudflare.com https://esm.sh; style-src 'self' 'unsafe-inline' https://cdn.jsdelivr.net https://fonts.googleapis.com; font-src 'self' data: https://fonts.gstatic.com https://cdn.jsdelivr.net; img-src 'self' data: blob: https:; connect-src 'self' https://api.arasaac.org https://esm.sh https://cdn.jsdelivr.net; worker-src blob:;">
     <title>Créateur d'outils visuels</title>
     <link rel="icon" type="image/x-icon" href="/favicon.ico">
     <!-- Google Fonts -->

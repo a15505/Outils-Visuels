@@ -31,6 +31,10 @@ interface ToolbarProps {
   onAddSheet: () => void;
   onDeleteSheet: (id: string) => void;
   onRenameSheet: (id: string, name: string) => void;
+  onDuplicateSheet: (id: string) => void;
+  onMoveSheet: (id: string, direction: 'up' | 'down') => void;
+  onExportSheet: (id: string) => void;
+  onImportSheet: (file: File) => void;
 
   onPickLogo: () => void;
   onLogoUpload: (url: string) => void;
@@ -65,6 +69,10 @@ const Toolbar: React.FC<ToolbarProps> = ({
   onAddSheet,
   onDeleteSheet,
   onRenameSheet,
+  onDuplicateSheet,
+  onMoveSheet,
+  onExportSheet,
+  onImportSheet,
   logoSettings,
   onToggleLogoVisibility,
   onLogoUpload,
@@ -72,6 +80,7 @@ const Toolbar: React.FC<ToolbarProps> = ({
 }) => {
   const [isEditingSheetName, setIsEditingSheetName] = useState(false);
   const activeSheet = sheets.find(s => s.id === activeSheetId);
+  const activeSheetIndex = sheets.findIndex(s => s.id === activeSheetId);
 
   const handleFileChange = (e: React.ChangeEvent<HTMLInputElement>) => {
     if (e.target.files && e.target.files[0]) {
@@ -131,20 +140,58 @@ const Toolbar: React.FC<ToolbarProps> = ({
                         <i className="bi bi-file-earmark-text me-2 text-primary"></i>
                         <span className="text-truncate" style={{maxWidth: '100px'}}>{activeSheet?.name || 'Feuille'}</span>
                     </button>
-                    <ul className="dropdown-menu shadow">
+                    <ul className="dropdown-menu shadow" style={{ minWidth: '260px' }}>
                         <li><h6 className="dropdown-header">Mes Feuilles</h6></li>
-                        {sheets.map(sheet => (
-                            <li key={sheet.id} className="d-flex justify-content-between align-items-center px-2">
+                        {sheets.map((sheet, idx) => (
+                            <li key={sheet.id} className={`d-flex align-items-center px-2 py-1 ${sheet.id === activeSheetId ? 'bg-primary bg-opacity-10' : ''}`}>
                                 <button 
-                                    className={`dropdown-item rounded ${sheet.id === activeSheetId ? 'active' : ''}`} 
+                                    className={`dropdown-item rounded flex-grow-1 ${sheet.id === activeSheetId ? 'fw-bold text-primary' : ''}`} 
                                     onClick={() => onSwitchSheet(sheet.id)}
+                                    style={{ fontSize: '0.85rem' }}
                                 >
+                                    <i className="bi bi-file-earmark-text me-2 opacity-50"></i>
                                     {sheet.name}
                                 </button>
+                                <div className="d-flex gap-1 ms-1">
+                                    <button
+                                        className="btn btn-xs btn-light border-0 p-0 px-1"
+                                        title="Monter"
+                                        disabled={idx === 0}
+                                        onClick={(e) => { e.stopPropagation(); onMoveSheet(sheet.id, 'up'); }}
+                                        style={{ fontSize: '0.75rem', lineHeight: 1 }}
+                                    ><i className="bi bi-chevron-up"></i></button>
+                                    <button
+                                        className="btn btn-xs btn-light border-0 p-0 px-1"
+                                        title="Descendre"
+                                        disabled={idx === sheets.length - 1}
+                                        onClick={(e) => { e.stopPropagation(); onMoveSheet(sheet.id, 'down'); }}
+                                        style={{ fontSize: '0.75rem', lineHeight: 1 }}
+                                    ><i className="bi bi-chevron-down"></i></button>
+                                    <button
+                                        className="btn btn-xs btn-light border-0 p-0 px-1 text-primary"
+                                        title="Dupliquer"
+                                        onClick={(e) => { e.stopPropagation(); onDuplicateSheet(sheet.id); }}
+                                        style={{ fontSize: '0.75rem', lineHeight: 1 }}
+                                    ><i className="bi bi-files"></i></button>
+                                    <button
+                                        className="btn btn-xs btn-light border-0 p-0 px-1 text-success"
+                                        title="Exporter cette feuille"
+                                        onClick={(e) => { e.stopPropagation(); onExportSheet(sheet.id); }}
+                                        style={{ fontSize: '0.75rem', lineHeight: 1 }}
+                                    ><i className="bi bi-download"></i></button>
+                                </div>
                             </li>
                         ))}
                         <li><hr className="dropdown-divider" /></li>
                         <li><button className="dropdown-item text-primary" onClick={onAddSheet}><i className="bi bi-plus-lg me-2"></i>Nouvelle feuille</button></li>
+                        <li>
+                          <button
+                            className="dropdown-item text-secondary"
+                            onClick={() => document.getElementById('import-sheet-hidden')?.click()}
+                          >
+                            <i className="bi bi-upload me-2"></i>Importer une feuille
+                          </button>
+                        </li>
                     </ul>
                 </div>
                 
@@ -234,6 +281,18 @@ const Toolbar: React.FC<ToolbarProps> = ({
             </div>
 
             <input type="file" id="open-file-hidden" className="d-none" accept=".json" onChange={handleFileChange} />
+            <input
+              type="file"
+              id="import-sheet-hidden"
+              className="d-none"
+              accept=".json"
+              onChange={(e) => {
+                if (e.target.files && e.target.files[0]) {
+                  onImportSheet(e.target.files[0]);
+                  e.target.value = '';
+                }
+              }}
+            />
 
             <button 
                 className="btn btn-sm btn-outline-secondary border-0 ms-1" 

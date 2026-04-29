@@ -4,13 +4,31 @@ import { v4 as uuidv4 } from 'uuid';
 const STORAGE_KEY = 'mapper_pro_user_gallery';
 const MAX_IMAGE_DIMENSION = 1200; // px
 const JPEG_QUALITY = 0.85;
+const MAX_USER_IMAGES = 100;
 
-// --- Sécurité (Risque 5) : compression avant stockage localStorage ---
+// --- Sécurité : Validation de schéma pour les images du localStorage ---
+const isValidGalleryImage = (obj: any): obj is GalleryImage => {
+  return (
+    obj !== null &&
+    typeof obj === 'object' &&
+    typeof obj.id === 'string' && obj.id.length > 0 &&
+    typeof obj.url === 'string' && obj.url.length > 0 &&
+    typeof obj.name === 'string' &&
+    Array.isArray(obj.tags)
+  );
+};
+
+// --- Sécurité : compression avant stockage localStorage + rejet SVG ---
 const compressImageDataUrl = (dataUrl: string): Promise<string> => {
-  return new Promise((resolve) => {
-    // Les data: non-image ou déjà petites sont retournées telles quelles
+  return new Promise((resolve, reject) => {
+    // Les data: non-image sont rejetées
     if (!dataUrl.startsWith('data:image/')) {
-      resolve(dataUrl);
+      reject(new Error('Type de données non supporté.'));
+      return;
+    }
+    // --- Sécurité : Bloquer les SVG (peuvent contenir du JS embarqué) ---
+    if (/^data:image\/svg/i.test(dataUrl)) {
+      reject(new Error('Les images SVG ne sont pas acceptées pour des raisons de sécurité.'));
       return;
     }
     const img = new Image();
@@ -30,7 +48,7 @@ const compressImageDataUrl = (dataUrl: string): Promise<string> => {
       ctx.drawImage(img, 0, 0, width, height);
       resolve(canvas.toDataURL('image/jpeg', JPEG_QUALITY));
     };
-    img.onerror = () => resolve(dataUrl); // En cas d'erreur, retourner l'original
+    img.onerror = () => reject(new Error('Impossible de décoder l\'image.')); // Rejeter en cas d'erreur
     img.src = dataUrl;
   });
 };
@@ -38,7 +56,11 @@ const compressImageDataUrl = (dataUrl: string): Promise<string> => {
 export const getUserImages = (): GalleryImage[] => {
   try {
     const stored = localStorage.getItem(STORAGE_KEY);
-    return stored ? JSON.parse(stored) : [];
+    if (!stored) return [];
+    const parsed = JSON.parse(stored);
+    // --- Sécurité : Valider le schéma de chaque entrée ---
+    if (!Array.isArray(parsed)) return [];
+    return parsed.filter(isValidGalleryImage);
   } catch (error) {
     console.error("Failed to load images from storage", error);
     return [];
@@ -46,19 +68,26 @@ export const getUserImages = (): GalleryImage[] => {
 };
 
 export const saveUserImage = async (url: string, name: string, tags: string[]): Promise<GalleryImage> => {
-  // Comprimer si c'est une data URL (image importée/uploadée)
-  const compressedUrl = url.startsWith('data:') ? await compressImageDataUrl(url) : url;
+  let compressedUrl = url;
+  if (url.startsWith('data:')) {
+    try {
+      compressedUrl = await compressImageDataUrl(url);
+    } catch (err: any) {
+      throw new Error(err.message || 'Erreur lors du traitement de l\'image.');
+    }
+  }
 
   const newImage: GalleryImage = {
     id: uuidv4(),
     url: compressedUrl,
-    name,
-    tags,
+    name: name.slice(0, 200), // Limiter la longueur
+    tags: tags.slice(0, 20).map(t => t.slice(0, 50)), // Limiter les tags
     isUserUploaded: true
   };
 
   const currentImages = getUserImages();
-  const updatedImages = [newImage, ...currentImages]; // Prepend new image
+  // --- Sécurité : Limiter le nombre d'images stockées ---
+  const updatedImages = [newImage, ...currentImages].slice(0, MAX_USER_IMAGES);
   
   try {
     localStorage.setItem(STORAGE_KEY, JSON.stringify(updatedImages));

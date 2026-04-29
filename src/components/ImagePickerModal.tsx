@@ -43,15 +43,27 @@ const ImagePickerModal: React.FC<ImagePickerModalProps> = ({
             fetch('./galerie/images_index.json')
                 .then(res => res.json())
                 .then(data => {
-                    const parsed: GalleryImage[] = data.map((item: any) => ({
-                        id: uuidv4(),
-                        url: `./galerie/${item.file}`,
-                        thumbnailUrl: item.thumbnail ? `./galerie/${item.thumbnail}` : undefined,
-                        name: item.name,
-                        category: item.category,
-                        tags: item.tags || [],
-                        isUserUploaded: false
-                    }));
+                    // --- Sécurité : Valider que les chemins sont relatifs simples ---
+                    const isSafeRelativePath = (p: any): boolean =>
+                        typeof p === 'string' &&
+                        p.length > 0 &&
+                        !p.startsWith('http') &&
+                        !p.startsWith('/') &&
+                        !p.includes('..') &&
+                        !/[<>:"\\|?*]/.test(p);
+
+                    const parsed: GalleryImage[] = (Array.isArray(data) ? data : []).flatMap((item: any) => {
+                        if (!isSafeRelativePath(item.file)) return [];
+                        return [{
+                            id: uuidv4(),
+                            url: `./galerie/${item.file}`,
+                            thumbnailUrl: isSafeRelativePath(item.thumbnail) ? `./galerie/${item.thumbnail}` : undefined,
+                            name: typeof item.name === 'string' ? item.name.slice(0, 200) : 'Image',
+                            category: typeof item.category === 'string' ? item.category.slice(0, 100) : undefined,
+                            tags: Array.isArray(item.tags) ? item.tags.filter((t: any) => typeof t === 'string').slice(0, 20) : [],
+                            isUserUploaded: false
+                        }];
+                    });
                     setLocalImages(parsed);
                 })
                 .catch(err => console.warn("Aucun images_index.json trouvé :", err));
@@ -146,20 +158,31 @@ const ImagePickerModal: React.FC<ImagePickerModalProps> = ({
         );
     }, [debouncedSearchTerm, activeCategory, galleryImages, localImages, projectImageUrls]);
 
-    // --- ARASAAC SEARCH ---
+    // --- ARASAAC SEARCH (avec timeout de 10s) ---
     const searchArasaacApi = async (query: string, setter: (data: any[]) => void) => {
         if (!query.trim()) return;
         setIsSearching(true);
+        const controller = new AbortController();
+        const timeoutId = setTimeout(() => controller.abort(), 10000);
         try {
-            const response = await fetch(`https://api.arasaac.org/api/pictograms/fr/search/${encodeURIComponent(query)}`);
+            const response = await fetch(
+                `https://api.arasaac.org/api/pictograms/fr/search/${encodeURIComponent(query)}`,
+                { signal: controller.signal }
+            );
+            clearTimeout(timeoutId);
             if (response.ok) {
                 const data = await response.json();
                 setter(data);
             } else {
                 setter([]);
             }
-        } catch (error) {
-            console.error("Erreur ARASAAC", error);
+        } catch (error: any) {
+            clearTimeout(timeoutId);
+            if (error.name !== 'AbortError') {
+                console.error("Erreur ARASAAC", error);
+            } else {
+                console.warn("Requête ARASAAC annulée (timeout)");
+            }
             setter([]);
         } finally {
             setIsSearching(false);
@@ -335,10 +358,15 @@ const ImagePickerModal: React.FC<ImagePickerModalProps> = ({
 
     // File processing for Upload Tab (Drag/Drop/Select)
     const processFile = (file: File) => {
+        // --- Sécurité : Bloquer les SVG ---
+        if (file.type === 'image/svg+xml') {
+            alert('Les fichiers SVG ne sont pas acceptés pour des raisons de sécurité.');
+            return;
+        }
         const reader = new FileReader();
         reader.onloadend = () => {
             setUploadPreview(reader.result as string);
-            setUploadName(file.name.split('.').slice(0, -1).join('.'));
+            setUploadName(file.name.split('.').slice(0, -1).join('.').slice(0, 200));
         };
         reader.readAsDataURL(file);
     };
@@ -376,7 +404,7 @@ const ImagePickerModal: React.FC<ImagePickerModalProps> = ({
         }
     };
 
-    // --- URL VALIDATION (Risque 1) ---
+    // --- URL VALIDATION (Sécurité) ---
     const handleCustomUrlSubmit = () => {
         const trimmed = customUrl.trim();
         if (!trimmed) return;
@@ -385,6 +413,12 @@ const ImagePickerModal: React.FC<ImagePickerModalProps> = ({
         const dangerous = /^(javascript|vbscript|data:text|data:application)/i;
         if (dangerous.test(trimmed)) {
             alert("URL non autorisée. Seules les URLs https://, http:// ou data:image/ sont acceptées.");
+            return;
+        }
+
+        // --- Sécurité : Bloquer les SVG (peuvent contenir du JS embarqué) ---
+        if (/^data:image\/svg/i.test(trimmed)) {
+            alert("Les images SVG ne sont pas acceptées pour des raisons de sécurité.");
             return;
         }
 
@@ -498,7 +532,7 @@ const ImagePickerModal: React.FC<ImagePickerModalProps> = ({
                             {activeTab === 'arasaac' && (
                                 <div className="d-flex flex-column h-100">
                                     <div className="input-group mb-3 flex-shrink-0">
-                                        <input type="text" className="form-control" placeholder="Rechercher sur ARASAAC..." value={arasaacQuery} onChange={(e) => setArasaacQuery(e.target.value)} onKeyDown={(e) => e.key === 'Enter' && handleArasaacSearch()} />
+                                        <input type="text" className="form-control" placeholder="Rechercher sur ARASAAC..." maxLength={150} value={arasaacQuery} onChange={(e) => setArasaacQuery(e.target.value)} onKeyDown={(e) => e.key === 'Enter' && handleArasaacSearch()} />
                                         <button className="btn btn-primary" onClick={handleArasaacSearch} disabled={isSearching}>{isSearching ? <span className="spinner-border spinner-border-sm"></span> : <i className="bi bi-search"></i>}</button>
                                     </div>
                                     <div className="d-flex align-items-center mb-3">
@@ -544,7 +578,7 @@ const ImagePickerModal: React.FC<ImagePickerModalProps> = ({
                                         <label className="form-label fw-bold text-primary">1. Image Source</label>
                                         
                                         <div className="input-group input-group-sm mb-2">
-                                            <input type="text" className="form-control" placeholder="Chercher picto..." value={aiSearchQuery} onChange={(e) => setAiSearchQuery(e.target.value)} onKeyDown={(e) => e.key === 'Enter' && handleAiArasaacSearch()} />
+                                            <input type="text" className="form-control" placeholder="Chercher picto..." maxLength={150} value={aiSearchQuery} onChange={(e) => setAiSearchQuery(e.target.value)} onKeyDown={(e) => e.key === 'Enter' && handleAiArasaacSearch()} />
                                             <button className="btn btn-outline-primary" onClick={handleAiArasaacSearch}><i className="bi bi-search"></i></button>
                                         </div>
 
@@ -618,8 +652,8 @@ const ImagePickerModal: React.FC<ImagePickerModalProps> = ({
                                             )}
                                         </div>
                                         <div className="mb-2">
-                                            <input type="text" className="form-control form-control-sm mb-1" placeholder="Nom" value={aiFilename} onChange={(e) => setAiFilename(e.target.value)} />
-                                            <input type="text" className="form-control form-control-sm" placeholder="Tags (ex: rouge, modifié)" value={aiTags} onChange={(e) => setAiTags(e.target.value)} />
+                                            <input type="text" className="form-control form-control-sm mb-1" maxLength={200} placeholder="Nom" value={aiFilename} onChange={(e) => setAiFilename(e.target.value)} />
+                                            <input type="text" className="form-control form-control-sm" maxLength={300} placeholder="Tags (ex: rouge, modifié)" value={aiTags} onChange={(e) => setAiTags(e.target.value)} />
                                         </div>
                                         <div className="d-flex gap-2">
                                             <button className="btn btn-primary w-50" disabled={!aiResultPreview} onClick={handleAiImport}><i className="bi bi-box-arrow-in-down me-1"></i>Importer</button>
@@ -653,7 +687,7 @@ const ImagePickerModal: React.FC<ImagePickerModalProps> = ({
                                                 ) : (
                                                     <div className="text-muted pointer-events-none"><i className="bi bi-cloud-arrow-up fs-1 mb-2 d-block"></i><span className="fw-bold">Glisser-déposer</span></div>
                                                 )}
-                                                <input ref={fileInputRef} type="file" className="form-control mt-3" accept="image/*" onChange={handleFileSelect} />
+                                                <input ref={fileInputRef} type="file" className="form-control mt-3" accept="image/png,image/jpeg,image/gif,image/webp,image/avif" onChange={handleFileSelect} />
                                             </div>
                                             <button className="btn btn-primary w-100" disabled={!uploadPreview || !uploadName} onClick={handleImport}>
                                                 <i className="bi bi-box-arrow-in-down me-2"></i>Importer dans le projet

@@ -98,6 +98,23 @@ const PropertyPanel: React.FC<PropertyPanelProps> = ({ selectedObject, onUpdate,
       )}
       
       {localValues.type === 'i-text' && (
+        <div className="mb-2 d-flex align-items-center gap-2">
+          <button
+            className={`btn btn-sm flex-shrink-0 ${(localValues.fontWeight === 'bold' || localValues.isBold) ? 'btn-dark' : 'btn-outline-secondary'}`}
+            onClick={() => {
+              const isBold = localValues.fontWeight === 'bold' || localValues.isBold;
+              handleInputChange('fontWeight', isBold ? 'normal' : 'bold');
+            }}
+            title="Gras"
+            style={{ fontWeight: 'bold', minWidth: '36px' }}
+          >
+            <i className="bi bi-type-bold"></i>
+          </button>
+          <span className="form-label small fw-bold mb-0 text-secondary" style={{ fontSize: '0.7rem' }}>Gras</span>
+        </div>
+      )}
+
+      {localValues.type === 'i-text' && (
         <div className="mb-2">
            <InputField onChange={handleInputChange} label="Espacement (Padding)" value={localValues.textPadding || 0} prop="textPadding" min={0} />
         </div>

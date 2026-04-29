@@ -173,6 +173,112 @@ export const useAppState = (fabricCanvasRef: React.MutableRefObject<any>) => {
     setSheets(prev => prev.map(s => s.id === id ? { ...s, name } : s));
   };
 
+  const handleDuplicateSheet = (id: string) => {
+    saveFabricToCurrentSheet();
+    saveToHistory();
+    const original = sheets.find(s => s.id === id);
+    if (!original) return;
+    const newId = uuidv4();
+    const duplicate: Sheet = {
+      ...JSON.parse(JSON.stringify(original)),
+      id: newId,
+      name: `${original.name} (copie)`
+    };
+    const idx = sheets.findIndex(s => s.id === id);
+    setSheets(prev => {
+      const next = [...prev];
+      next.splice(idx + 1, 0, duplicate);
+      return next;
+    });
+    setActiveSheetId(newId);
+  };
+
+  const handleMoveSheet = (id: string, direction: 'up' | 'down') => {
+    saveFabricToCurrentSheet();
+    setSheets(prev => {
+      const idx = prev.findIndex(s => s.id === id);
+      if (idx < 0) return prev;
+      if (direction === 'up' && idx === 0) return prev;
+      if (direction === 'down' && idx === prev.length - 1) return prev;
+      const next = [...prev];
+      const swapIdx = direction === 'up' ? idx - 1 : idx + 1;
+      [next[idx], next[swapIdx]] = [next[swapIdx], next[idx]];
+      return next;
+    });
+  };
+
+  const handleExportSheet = (id: string) => {
+    const sheet = sheets.find(s => s.id === id);
+    if (!sheet) return;
+    // If it's the active sheet, grab current canvas state
+    const exportData = id === activeSheetId && fabricCanvasRef.current
+      ? { ...sheet, canvasState: fabricCanvasRef.current.toJSON() }
+      : sheet;
+    const blob = new Blob([JSON.stringify(exportData, null, 2)], { type: 'application/json' });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = `${sheet.name.replace(/[^a-z0-9]/gi, '_')}.feuille.json`;
+    a.click();
+    URL.revokeObjectURL(url);
+  };
+
+  const handleImportSheet = (file: File) => {
+    // --- Sécurité : Limite de taille ---
+    if (file.size > 50 * 1024 * 1024) {
+      alert('Le fichier dépasse la limite de 50 Mo.');
+      return;
+    }
+    const reader = new FileReader();
+    reader.onload = (e) => {
+      try {
+        const data = JSON.parse(e.target?.result as string) as Sheet;
+        if (!data || typeof data !== 'object' || !Array.isArray(data.cards)) {
+          alert("Fichier de feuille invalide.");
+          return;
+        }
+        // --- Sécurité : Valider la structure du canvasState ---
+        if (data.canvasState !== null && data.canvasState !== undefined) {
+          if (typeof data.canvasState !== 'object' || Array.isArray(data.canvasState)) {
+            alert("Structure du tableau blanc invalide dans le fichier importé.");
+            return;
+          }
+          const objects = (data.canvasState as any).objects;
+          if (objects !== undefined && !Array.isArray(objects)) {
+            alert("Structure du tableau blanc invalide dans le fichier importé.");
+            return;
+          }
+          // Vérifier que seuls des types d'objets Fabric connus sont présents
+          const ALLOWED_FABRIC_TYPES = ['rect', 'circle', 'triangle', 'i-text', 'image', 'line', 'group', 'path', 'polygon'];
+          if (Array.isArray(objects)) {
+            const hasInvalidType = objects.some(
+              (obj: any) => obj && typeof obj === 'object' && obj.type && !ALLOWED_FABRIC_TYPES.includes(obj.type)
+            );
+            if (hasInvalidType) {
+              alert("Type d'objet non autorisé détecté dans le tableau blanc importé.");
+              return;
+            }
+          }
+        }
+        saveFabricToCurrentSheet();
+        saveToHistory();
+        const newId = uuidv4();
+        const imported: Sheet = {
+          cards: data.cards || [],
+          labels: data.labels || [],
+          canvasState: data.canvasState || null,
+          id: newId,
+          name: data.name || 'Feuille importée'
+        };
+        setSheets(prev => [...prev, imported]);
+        setActiveSheetId(newId);
+      } catch {
+        alert("Erreur lors de la lecture du fichier de feuille.");
+      }
+    };
+    reader.readAsText(file);
+  };
+
   const updateCurrentCards = (newCards: CardData[] | ((prev: CardData[]) => CardData[])) => {
     setSheets(prevSheets => prevSheets.map(sheet => {
         if (sheet.id === activeSheetId) {
@@ -214,6 +320,7 @@ export const useAppState = (fabricCanvasRef: React.MutableRefObject<any>) => {
     undoStack, redoStack,
     getCurrentStateSnapshot, saveToHistory, applySnapshot, handleUndo, handleRedo,
     handleAddSheet, handleSwitchSheet, handleDeleteSheet, handleRenameSheet,
+    handleDuplicateSheet, handleMoveSheet, handleExportSheet, handleImportSheet,
     updateCurrentCards, updateCurrentLabels, saveFabricToCurrentSheet, updateFabricFonts
   };
 };
