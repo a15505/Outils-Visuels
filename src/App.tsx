@@ -263,7 +263,8 @@ const App: React.FC = () => {
   const handleAddShape = (type: ShapeType | "text", color: string) => {
     if (fabricCanvasRef.current) {
       appState.saveToHistory();
-      addShapeToCanvas(fabricCanvasRef.current, type, color);
+      const options = type === 'text' ? { fontFamily: appState.globalFont } : undefined;
+      addShapeToCanvas(fabricCanvasRef.current, type, color, options);
     }
   };
 
@@ -799,6 +800,7 @@ const App: React.FC = () => {
                   onOpenProperties={() => setShowCardPropertyPanel(!showCardPropertyPanel)}
                   isSelected={activeCardId === c.id}
                   isTargeted={connectStartId !== null && connectStartId !== c.id}
+                  globalFont={appState.globalFont}
                 />
               ))}
               {appState.labels.map(l => (

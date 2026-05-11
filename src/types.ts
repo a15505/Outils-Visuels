@@ -29,7 +29,7 @@ export interface CardData {
 }
 
 export type FontSize = 'xs' | 'small' | 'medium' | 'large' | 'xl' | 'xxl' | 'xxxl';
-export type FontFamily = 'Arial' | 'Times New Roman' | 'Comic Sans MS' | 'Viga' | 'Ubuntu' | 'Andika Basic';
+export type FontFamily = 'Arial' | 'Times New Roman' | 'Comic Sans MS' | 'Viga' | 'Ubuntu' | 'Century Gothic';
 
 export interface FloatingLabel {
   id: string;

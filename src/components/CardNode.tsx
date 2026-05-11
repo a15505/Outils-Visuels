@@ -21,6 +21,7 @@ interface CardNodeProps {
     blockInteractions?: boolean;
     isTargeted?: boolean;
     zIndexBase: number;
+    globalFont?: string;
 }
 
 const CardNode: React.FC<CardNodeProps> = ({
@@ -38,7 +39,8 @@ const CardNode: React.FC<CardNodeProps> = ({
     isEditable,
     blockInteractions = false,
     isTargeted = false,
-    zIndexBase
+    zIndexBase,
+    globalFont = 'inherit'
 }) => {
     const nodeRef = useRef(null);
     const titleInputRef = useRef<HTMLTextAreaElement>(null);
@@ -223,7 +225,8 @@ const CardNode: React.FC<CardNodeProps> = ({
                                 minHeight: '0',
                                 fontSize: `${card.titleFontSize || 14}px`,
                                 color: card.titleColor || '#000000',
-                                fontWeight: (card.isTitleBold ?? true) ? 'bold' : 'normal'
+                                fontWeight: (card.isTitleBold ?? true) ? 'bold' : 'normal',
+                                fontFamily: globalFont === 'inherit' ? 'inherit' : globalFont
                             }}
                             readOnly={!isEditable}
                             onMouseDown={(e) => e.stopPropagation()}

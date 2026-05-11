@@ -92,7 +92,7 @@ const PropertyPanel: React.FC<PropertyPanelProps> = ({ selectedObject, onUpdate,
             <option value="Arial">Arial</option>
             <option value="Times New Roman">Times New Roman</option>
             <option value="Comic Sans MS">Comic Sans MS</option>
-            <option value="Andika Basic">Andika Basic</option>
+            <option value="Century Gothic">Century Gothic</option>
           </select>
         </div>
       )}

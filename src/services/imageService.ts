@@ -31,6 +31,8 @@ const compressImageDataUrl = (dataUrl: string): Promise<string> => {
       reject(new Error('Les images SVG ne sont pas acceptées pour des raisons de sécurité.'));
       return;
     }
+    // Détecter si l'image est un PNG (peut contenir de la transparence)
+    const isPng = /^data:image\/png/i.test(dataUrl);
     const img = new Image();
     img.onload = () => {
       let { width, height } = img;
@@ -45,8 +47,19 @@ const compressImageDataUrl = (dataUrl: string): Promise<string> => {
       canvas.height = height;
       const ctx = canvas.getContext('2d');
       if (!ctx) { resolve(dataUrl); return; }
+      // Pour les PNG, ne pas remplir le fond afin de préserver la transparence
+      // Pour les autres formats (JPEG, WEBP…), ajouter un fond blanc avant conversion JPEG
+      if (!isPng) {
+        ctx.fillStyle = '#ffffff';
+        ctx.fillRect(0, 0, width, height);
+      }
       ctx.drawImage(img, 0, 0, width, height);
-      resolve(canvas.toDataURL('image/jpeg', JPEG_QUALITY));
+      // Conserver le PNG pour préserver la transparence ; sinon encoder en JPEG
+      if (isPng) {
+        resolve(canvas.toDataURL('image/png'));
+      } else {
+        resolve(canvas.toDataURL('image/jpeg', JPEG_QUALITY));
+      }
     };
     img.onerror = () => reject(new Error('Impossible de décoder l\'image.')); // Rejeter en cas d'erreur
     img.src = dataUrl;

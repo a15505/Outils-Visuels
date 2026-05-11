@@ -48,6 +48,7 @@ const FloatingText: React.FC<FloatingTextProps> = ({
           case 'Ubuntu': return '"Ubuntu", sans-serif';
           case 'Comic Sans MS': return '"Comic Sans MS", "Comic Sans", cursive';
           case 'Times New Roman': return '"Times New Roman", Times, serif';
+          case 'Century Gothic': return '"Century Gothic", "Avant Garde", Arial, sans-serif';
           case 'Arial': default: return 'Arial, Helvetica, sans-serif';
       }
   };
@@ -131,8 +132,9 @@ const FloatingText: React.FC<FloatingTextProps> = ({
                     <li><button className="dropdown-item" style={{fontFamily: '"Ubuntu", sans-serif'}} onClick={() => onUpdate(label.id, { fontFamily: 'Ubuntu' })}>Ubuntu</button></li>
                     <li><button className="dropdown-item" style={{fontFamily: '"Viga", sans-serif'}} onClick={() => onUpdate(label.id, { fontFamily: 'Viga' })}>Viga</button></li>
                     <li><button className="dropdown-item" style={{fontFamily: 'Arial, sans-serif'}} onClick={() => onUpdate(label.id, { fontFamily: 'Arial' })}>Arial</button></li>
-                    <li><button className="dropdown-item" style={{fontFamily: '"Comic Sans MS", cursive'}} onClick={() => onUpdate(label.id, { fontFamily: 'Comic Sans MS' })}>Comic Sans</button></li>
                     <li><button className="dropdown-item" style={{fontFamily: '"Times New Roman", serif'}} onClick={() => onUpdate(label.id, { fontFamily: 'Times New Roman' })}>Times New Roman</button></li>
+                    <li><button className="dropdown-item" style={{fontFamily: '"Comic Sans MS", cursive'}} onClick={() => onUpdate(label.id, { fontFamily: 'Comic Sans MS' })}>Comic Sans</button></li>
+                    <li><button className="dropdown-item" style={{fontFamily: '"Century Gothic", "Avant Garde", Arial, sans-serif'}} onClick={() => onUpdate(label.id, { fontFamily: 'Century Gothic' })}>Century Gothic</button></li>
                     
                     <li><hr className="dropdown-divider" /></li>
                     <li><h6 className="dropdown-header">Taille</h6></li>
