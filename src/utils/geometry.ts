@@ -44,6 +44,64 @@ export const getBoundingBox = (start: Position, current: Position) => {
 export const getFabricBorderIntersection = (obj: any, pTarget: Position): Position => {
   const pCenter = obj.getCenterPoint();
   const type = obj.type || (obj.data && obj.data.type);
+
+  if (type === 'group' && obj.getObjects) {
+    const fabric = (window as any).fabric;
+    if (fabric) {
+      // Use the backmost child (index 0 in Fabric's z-order = background element).
+      // We skip invisible marker helpers (arrowheads, etc.) and keep going up the
+      // stack until we find a real drawable shape.
+      const children: any[] = obj.getObjects();
+      let bgChild: any = null;
+      for (let i = 0; i < children.length; i++) {
+        const childName = children[i].name || '';
+        if (childName === 'startMarker' || childName === 'endMarker' || childName === 'arrowHead') continue;
+        bgChild = children[i];
+        break;
+      }
+
+      if (bgChild) {
+        const fabric2 = (window as any).fabric;
+        const matrix  = bgChild.calcTransformMatrix();
+
+        // In Fabric.js, calcTransformMatrix() always places (0, 0) in local
+        // space at the object's GEOMETRIC CENTRE, regardless of originX/originY.
+        // The originX/originY properties affect only the TRANSLATION component
+        // of the matrix (they shift "left"/"top" from origin-relative coords to
+        // center-relative coords internally). We therefore always pass Point(0,0)
+        // to obtain the child's center in canvas (world) coordinates.
+        const childCenterAbs = fabric2.util.transformPoint(
+          new fabric2.Point(0, 0),
+          matrix
+        );
+
+        const childType    = bgChild.type || (bgChild.data && bgChild.data.type);
+        const childStrokeW = bgChild.strokeWidth || 0;
+        const w            = bgChild.width  || 0;
+        const h            = bgChild.height || 0;
+
+        // The matrix columns encode the composite (world-space) scale factors:
+        //   col0 = [a, b] → scaleX magnitude = sqrt(a²+b²)
+        //   col1 = [c, d] → scaleY magnitude = sqrt(c²+d²)
+        const childScaleX = Math.sqrt(matrix[0] * matrix[0] + matrix[1] * matrix[1]);
+        const childScaleY = Math.sqrt(matrix[2] * matrix[2] + matrix[3] * matrix[3]);
+        const childAngle  = Math.atan2(matrix[1], matrix[0]) * (180 / Math.PI);
+
+        const mockChild = {
+          getCenterPoint : () => childCenterAbs,
+          type           : childType,
+          angle          : childAngle,
+          strokeWidth    : childStrokeW,
+          // Scaled dimensions = unscaled × world-space composite scale
+          getScaledWidth : () => w * childScaleX,
+          getScaledHeight: () => h * childScaleY
+        };
+
+        return getFabricBorderIntersection(mockChild, pTarget);
+      }
+    }
+  }
+
   const strokeWidth = obj.strokeWidth || 0;
   const width = obj.getScaledWidth() + strokeWidth + 0.5;
   const height = obj.getScaledHeight() + strokeWidth + 0.5;

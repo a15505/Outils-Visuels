@@ -21,7 +21,7 @@ import { addShapeToCanvas, addImageToCanvas, toggleImageCircularClip, updateGrou
 import { useAppState } from './hooks/useAppState';
 
 // Propriétés custom Fabric.js à inclure dans clone() — doit correspondre à useAppState.ts
-const FABRIC_CUSTOM_PROPS = ['id', 'data', 'fromId', 'toId', 'isConnection'];
+const FABRIC_CUSTOM_PROPS = ['id', 'data', 'fromId', 'toId', 'isConnection', 'x1', 'y1', 'x2', 'y2'];
 
 
 // --- Sécurité (Risque 4) : assainit les URLs dynamiques utilisées comme href ---
@@ -420,8 +420,20 @@ const App: React.FC = () => {
       if (isFabricTarget) {
         const canvas = fabricCanvasRef.current;
         if (canvas) {
-          const startObj = canvas.getObjects().find((o: any) => o.id === connectStartId);
-          const endObj = canvas.getObjects().find((o: any) => o.id === targetId);
+          // Helper: find an object by ID at root level or return its parent group
+          const findFabricObj = (id: string): any => {
+            for (const obj of canvas.getObjects()) {
+              if ((obj as any).id === id) return obj;
+              if ((obj as any).type === 'group' && (obj as any).getObjects) {
+                const inner = (obj as any).getObjects().find((o: any) => o.id === id);
+                if (inner) return obj; // connect to the group, not the child
+              }
+            }
+            return null;
+          };
+
+          const startObj = findFabricObj(connectStartId!);
+          const endObj   = findFabricObj(targetId);
 
           if (startObj && endObj) {
             // Connect centers
@@ -493,6 +505,57 @@ const App: React.FC = () => {
     const canvas = fabricCanvasRef.current;
     if (!canvas || !canvas.getActiveObject()) return;
     const active = canvas.getActiveObject();
+
+    if (active.type === 'line' && (
+      props.x1 !== undefined ||
+      props.y1 !== undefined ||
+      props.x2 !== undefined ||
+      props.y2 !== undefined
+    )) {
+      const cx = (active.x1 + active.x2) / 2;
+      const cy = (active.y1 + active.y2) / 2;
+      const localP1 = new (window as any).fabric.Point(active.x1 - cx, active.y1 - cy);
+      const localP2 = new (window as any).fabric.Point(active.x2 - cx, active.y2 - cy);
+      const matrix = active.calcTransformMatrix();
+      const absP1 = (window as any).fabric.util.transformPoint(localP1, matrix);
+      const absP2 = (window as any).fabric.util.transformPoint(localP2, matrix);
+
+      const newX1 = props.x1 !== undefined ? (props.x1 as number) : Math.round(absP1.x);
+      const newY1 = props.y1 !== undefined ? (props.y1 as number) : Math.round(absP1.y);
+      const newX2 = props.x2 !== undefined ? (props.x2 as number) : Math.round(absP2.x);
+      const newY2 = props.y2 !== undefined ? (props.y2 as number) : Math.round(absP2.y);
+
+      active.set({
+        x1: newX1,
+        y1: newY1,
+        x2: newX2,
+        y2: newY2,
+        scaleX: 1,
+        scaleY: 1,
+        angle: 0
+      });
+
+      if (active._setPositionDimensions) {
+        active._setPositionDimensions({});
+      }
+
+      props.x1 = newX1;
+      props.y1 = newY1;
+      props.x2 = newX2;
+      props.y2 = newY2;
+      props.left = active.left;
+      props.top = active.top;
+      props.width = active.width;
+      props.height = active.height;
+      props.angle = 0;
+
+      delete props.left;
+      delete props.top;
+      delete props.width;
+      delete props.height;
+      delete props.angle;
+    }
+
     if (props.left !== undefined) active.set('left', props.left);
     if (props.top !== undefined) active.set('top', props.top);
     if (props.width !== undefined) active.scaleToWidth(props.width);
@@ -756,6 +819,8 @@ const App: React.FC = () => {
                 }}
                 isDrawingMode={isDrawingMode}
                 onOpenProperties={() => setShowPropertyPanel(true)}
+                onUpdateLine={updateFabricObject}
+                onSaveToHistory={appState.saveToHistory}
               />
             </div>
 

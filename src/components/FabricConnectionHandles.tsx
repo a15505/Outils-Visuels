@@ -9,6 +9,8 @@ interface FabricConnectionHandlesProps {
     isDrawingMode: boolean;
     onOpenProperties?: () => void;
     onDelete?: () => void;
+    onUpdateLine?: (coords: { x1?: number, y1?: number, x2?: number, y2?: number }) => void;
+    onSaveToHistory?: () => void;
 }
 
 const FabricConnectionHandles: React.FC<FabricConnectionHandlesProps> = ({
@@ -19,10 +21,45 @@ const FabricConnectionHandles: React.FC<FabricConnectionHandlesProps> = ({
     onConnectEnd,
     isDrawingMode,
     onOpenProperties,
-    onDelete
+    onDelete,
+    onUpdateLine,
+    onSaveToHistory
 }) => {
     // Only show if editable and not drawing
     if (!isEditable || isDrawingMode) return null;
+
+    const handleDragStart = (e: React.MouseEvent, extremity: 'start' | 'end') => {
+        e.preventDefault();
+        e.stopPropagation();
+
+        if (onSaveToHistory) onSaveToHistory();
+
+        const container = document.getElementById('canvas-container');
+        if (!container) return;
+
+        const rect = container.getBoundingClientRect();
+
+        const handleMouseMove = (moveEvent: MouseEvent) => {
+            const x = Math.round(moveEvent.clientX - rect.left);
+            const y = Math.round(moveEvent.clientY - rect.top);
+
+            if (onUpdateLine) {
+                if (extremity === 'start') {
+                    onUpdateLine({ x1: x, y1: y });
+                } else {
+                    onUpdateLine({ x2: x, y2: y });
+                }
+            }
+        };
+
+        const handleMouseUp = () => {
+            window.removeEventListener('mousemove', handleMouseMove);
+            window.removeEventListener('mouseup', handleMouseUp);
+        };
+
+        window.addEventListener('mousemove', handleMouseMove);
+        window.addEventListener('mouseup', handleMouseUp);
+    };
 
     // Determine which objects to show handles for
     const objectsToShow = [
@@ -91,30 +128,91 @@ const FabricConnectionHandles: React.FC<FabricConnectionHandlesProps> = ({
                     </div>
                 ))}
 
-                {/* Trash Icon (only for selected lines) */}
+                {/* Drag Handles & Trash Icon (only for selected lines) */}
                 {isLine && !isTarget && (
-                    <div
-                        className="position-absolute translate-middle"
-                        style={{
-                            left: (midpoints[0].x + midpoints[2].x) / 2,
-                            top: (midpoints[0].y + midpoints[2].y) / 2,
-                            pointerEvents: 'auto',
-                            zIndex: 602
-                        }}
-                    >
-                        <button
-                            className="btn btn-sm btn-danger shadow-sm p-0 d-flex align-items-center justify-content-center"
-                            style={{ width: '28px', height: '28px', borderRadius: '6px' }}
-                            onClick={(e) => {
-                                e.stopPropagation();
-                                if (onDelete) onDelete();
+                    <>
+                        {/* Extrémité 1 Handle */}
+                        <div
+                            className="position-absolute translate-middle"
+                            style={{
+                                left: obj.x1,
+                                top: obj.y1,
+                                width: '24px',
+                                height: '24px',
+                                cursor: 'pointer',
+                                zIndex: 603,
+                                pointerEvents: 'auto',
+                                display: 'flex',
+                                alignItems: 'center',
+                                justifyContent: 'center'
                             }}
-                            onMouseDown={(e) => e.stopPropagation()}
-                            title="Supprimer le connecteur"
+                            onMouseDown={(e) => handleDragStart(e, 'start')}
                         >
-                            <i className="bi bi-trash-fill" style={{ fontSize: '1rem' }}></i>
-                        </button>
-                    </div>
+                            <div className="bg-primary rounded-circle border border-white border-2 shadow"
+                                 style={{ 
+                                     width: '14px', 
+                                     height: '14px',
+                                     transition: 'transform 0.15s ease-in-out'
+                                 }}
+                                 onMouseEnter={(e) => e.currentTarget.style.transform = 'scale(1.2)'}
+                                 onMouseLeave={(e) => e.currentTarget.style.transform = 'scale(1.0)'}
+                            >
+                            </div>
+                        </div>
+
+                        {/* Extrémité 2 Handle */}
+                        <div
+                            className="position-absolute translate-middle"
+                            style={{
+                                left: obj.x2,
+                                top: obj.y2,
+                                width: '24px',
+                                height: '24px',
+                                cursor: 'pointer',
+                                zIndex: 603,
+                                pointerEvents: 'auto',
+                                display: 'flex',
+                                alignItems: 'center',
+                                justifyContent: 'center'
+                            }}
+                            onMouseDown={(e) => handleDragStart(e, 'end')}
+                        >
+                            <div className="bg-primary rounded-circle border border-white border-2 shadow"
+                                 style={{ 
+                                     width: '14px', 
+                                     height: '14px',
+                                     transition: 'transform 0.15s ease-in-out'
+                                 }}
+                                 onMouseEnter={(e) => e.currentTarget.style.transform = 'scale(1.2)'}
+                                 onMouseLeave={(e) => e.currentTarget.style.transform = 'scale(1.0)'}
+                            >
+                            </div>
+                        </div>
+
+                        {/* Trash Icon */}
+                        <div
+                            className="position-absolute translate-middle"
+                            style={{
+                                left: (obj.x1 + obj.x2) / 2,
+                                top: (obj.y1 + obj.y2) / 2,
+                                pointerEvents: 'auto',
+                                zIndex: 602
+                            }}
+                        >
+                            <button
+                                className="btn btn-sm btn-danger shadow-sm p-0 d-flex align-items-center justify-content-center"
+                                style={{ width: '28px', height: '28px', borderRadius: '6px' }}
+                                onClick={(e) => {
+                                    e.stopPropagation();
+                                    if (onDelete) onDelete();
+                                }}
+                                onMouseDown={(e) => e.stopPropagation()}
+                                title="Supprimer le trait"
+                            >
+                                <i className="bi bi-trash-fill" style={{ fontSize: '1rem' }}></i>
+                            </button>
+                        </div>
+                    </>
                 )}
 
                 {/* 3-dots Menu (only for selected shapes) */}

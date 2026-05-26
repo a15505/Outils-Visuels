@@ -62,16 +62,27 @@ const PropertyPanel: React.FC<PropertyPanelProps> = ({ selectedObject, onUpdate,
       </div>
 
       {/* GEOMETRY */}
-      <div className="row g-2 mb-3">
-        <div className="col-6"><InputField onChange={handleInputChange} label="X (Pos)" value={localValues.left} prop="left" /></div>
-        <div className="col-6"><InputField onChange={handleInputChange} label="Y (Pos)" value={localValues.top} prop="top" /></div>
-        <div className="col-6"><InputField onChange={handleInputChange} label="Largeur" value={localValues.width} prop="width" /></div>
-        <div className="col-6"><InputField onChange={handleInputChange} label="Hauteur" value={localValues.height} prop="height" /></div>
-        <div className="col-6"><InputField onChange={handleInputChange} label="Rotation (°)" value={localValues.angle} prop="angle" step={5} /></div>
-        {(localValues.type === 'rect' || localValues.type === 'i-text' || (localValues.type === 'image' && !(localValues.isCircular ?? localValues.data?.isCircular))) && (
-          <div className="col-6"><InputField onChange={handleInputChange} label="Arrondi (px)" value={localValues.rx} prop="rx" min={0} /></div>
-        )}
-      </div>
+      {localValues.type === 'line' ? (
+        <div className="row g-2 mb-3">
+          <div className="col-12"><span className="form-label small fw-bold mb-0 text-secondary" style={{ fontSize: '0.7rem' }}>EXTRÉMITÉ 1</span></div>
+          <div className="col-6"><InputField onChange={handleInputChange} label="X1" value={localValues.x1} prop="x1" /></div>
+          <div className="col-6"><InputField onChange={handleInputChange} label="Y1" value={localValues.y1} prop="y1" /></div>
+          <div className="col-12 mt-1"><span className="form-label small fw-bold mb-0 text-secondary" style={{ fontSize: '0.7rem' }}>EXTRÉMITÉ 2</span></div>
+          <div className="col-6"><InputField onChange={handleInputChange} label="X2" value={localValues.x2} prop="x2" /></div>
+          <div className="col-6"><InputField onChange={handleInputChange} label="Y2" value={localValues.y2} prop="y2" /></div>
+        </div>
+      ) : (
+        <div className="row g-2 mb-3">
+          <div className="col-6"><InputField onChange={handleInputChange} label="X (Pos)" value={localValues.left} prop="left" /></div>
+          <div className="col-6"><InputField onChange={handleInputChange} label="Y (Pos)" value={localValues.top} prop="top" /></div>
+          <div className="col-6"><InputField onChange={handleInputChange} label="Largeur" value={localValues.width} prop="width" /></div>
+          <div className="col-6"><InputField onChange={handleInputChange} label="Hauteur" value={localValues.height} prop="height" /></div>
+          <div className="col-6"><InputField onChange={handleInputChange} label="Rotation (°)" value={localValues.angle} prop="angle" step={5} /></div>
+          {(localValues.type === 'rect' || localValues.type === 'i-text' || (localValues.type === 'image' && !(localValues.isCircular ?? localValues.data?.isCircular))) && (
+            <div className="col-6"><InputField onChange={handleInputChange} label="Arrondi (px)" value={localValues.rx} prop="rx" min={0} /></div>
+          )}
+        </div>
+      )}
 
       <hr className="my-3 opacity-10" />
 
@@ -146,45 +157,54 @@ const PropertyPanel: React.FC<PropertyPanelProps> = ({ selectedObject, onUpdate,
         />
       </div>
 
-      <div className="row g-2 mb-2">
-        <div className="col-6">
-          <label className="form-label small fw-bold mb-0 text-secondary" style={{ fontSize: '0.7rem' }}>
-            {localValues.type === 'i-text' ? 'Couleur Texte' : 'Fond'}
-          </label>
-          <div className="d-flex gap-1 align-items-center">
-            <input type="color" className="form-control form-control-sm form-control-color border"
-              value={typeof localValues.fill === 'string' ? (localValues.fill === 'transparent' ? '#ffffff' : localValues.fill) : '#000000'}
-              onChange={(e) => handleInputChange('fill', e.target.value)} 
-              style={{ width: '40px' }}
-            />
-            {['rect', 'circle', 'triangle'].includes(localValues.type) && (
-              <button 
-                className={`btn btn-sm ${typeof localValues.fill === 'object' ? 'btn-primary' : 'btn-outline-primary'} flex-grow-1 p-1`} 
-                onClick={onPickImage}
-                title="Image d'arrière-plan"
-                style={{ fontSize: '0.7rem' }}
-              >
-                <i className="bi bi-image"></i>
-              </button>
-            )}
-            {typeof localValues.fill === 'object' && (
-              <button 
-                className="btn btn-sm btn-outline-danger p-1" 
-                onClick={() => handleInputChange('fill', '#ffffff')}
-                title="Supprimer l'image"
-              >
-                <i className="bi bi-x-circle"></i>
-              </button>
-            )}
-          </div>
-        </div>
-        <div className="col-6">
-          <label className="form-label small fw-bold mb-0 text-secondary" style={{ fontSize: '0.7rem' }}>Bordure</label>
+      {localValues.type === 'line' ? (
+        <div className="mb-2">
+          <label className="form-label small fw-bold mb-0 text-secondary" style={{ fontSize: '0.7rem' }}>Couleur du trait</label>
           <input type="color" className="form-control form-control-sm form-control-color w-100"
             value={localValues.stroke || '#000000'}
             onChange={(e) => handleInputChange('stroke', e.target.value)} />
         </div>
-      </div>
+      ) : (
+        <div className="row g-2 mb-2">
+          <div className="col-6">
+            <label className="form-label small fw-bold mb-0 text-secondary" style={{ fontSize: '0.7rem' }}>
+              {localValues.type === 'i-text' ? 'Couleur Texte' : 'Fond'}
+            </label>
+            <div className="d-flex gap-1 align-items-center">
+              <input type="color" className="form-control form-control-sm form-control-color border"
+                value={typeof localValues.fill === 'string' ? (localValues.fill === 'transparent' ? '#ffffff' : localValues.fill) : '#000000'}
+                onChange={(e) => handleInputChange('fill', e.target.value)} 
+                style={{ width: '40px' }}
+              />
+              {['rect', 'circle', 'triangle'].includes(localValues.type) && (
+                <button 
+                  className={`btn btn-sm ${typeof localValues.fill === 'object' ? 'btn-primary' : 'btn-outline-primary'} flex-grow-1 p-1`} 
+                  onClick={onPickImage}
+                  title="Image d'arrière-plan"
+                  style={{ fontSize: '0.7rem' }}
+                >
+                  <i className="bi bi-image"></i>
+                </button>
+              )}
+              {typeof localValues.fill === 'object' && (
+                <button 
+                  className="btn btn-sm btn-outline-danger p-1" 
+                  onClick={() => handleInputChange('fill', '#ffffff')}
+                  title="Supprimer l'image"
+                >
+                  <i className="bi bi-x-circle"></i>
+                </button>
+              )}
+            </div>
+          </div>
+          <div className="col-6">
+            <label className="form-label small fw-bold mb-0 text-secondary" style={{ fontSize: '0.7rem' }}>Bordure</label>
+            <input type="color" className="form-control form-control-sm form-control-color w-100"
+              value={localValues.stroke || '#000000'}
+              onChange={(e) => handleInputChange('stroke', e.target.value)} />
+          </div>
+        </div>
+      )}
       
       {localValues.type === 'i-text' && (
         <div className="row g-2 mb-2">
@@ -225,7 +245,19 @@ const PropertyPanel: React.FC<PropertyPanelProps> = ({ selectedObject, onUpdate,
           <InputField onChange={handleInputChange} label="Taille de la pointe" value={localValues.data?.markerSize || 18} prop="markerSize" min={1} />
         </>
       )}
-      <InputField onChange={handleInputChange} label={localValues.data?.type === 'arrow' ? "Épaisseur du trait" : "Épaisseur bordure"} value={localValues.strokeWidth} prop="strokeWidth" min={0} />
+      <InputField 
+        onChange={handleInputChange} 
+        label={
+          localValues.type === 'line' 
+            ? "Largeur du trait" 
+            : localValues.data?.type === 'arrow' 
+              ? "Épaisseur du trait" 
+              : "Épaisseur bordure"
+        } 
+        value={localValues.strokeWidth} 
+        prop="strokeWidth" 
+        min={0} 
+      />
       
       <hr className="my-3 opacity-10" />
 

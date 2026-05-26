@@ -4,7 +4,7 @@ export const createLine = (color: string, left: number, top: number, width: numb
   return new fabric.Line([0, 0, width, 0], {
     left,
     top,
-    stroke: '#000000',
+    stroke: color || '#000000',
     strokeWidth: 2,
     strokeUniform: true,
     strokeLineCap: 'round',

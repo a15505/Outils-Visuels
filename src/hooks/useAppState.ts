@@ -5,7 +5,7 @@ import { PAPER_SIZES } from '../constants';
 
 // Propriétés custom Fabric.js à inclure dans toJSON() et clone()
 // Sans cette liste, id/data/etc. sont perdus lors de la sauvegarde, du chargement et du undo/redo
-const FABRIC_CUSTOM_PROPS = ['id', 'data', 'fromId', 'toId', 'isConnection'];
+const FABRIC_CUSTOM_PROPS = ['id', 'data', 'fromId', 'toId', 'isConnection', 'x1', 'y1', 'x2', 'y2'];
 
 export const useAppState = (fabricCanvasRef: React.MutableRefObject<any>) => {
   const [projectTitle, setProjectTitle] = useState("Mon Projet");

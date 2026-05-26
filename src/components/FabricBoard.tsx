@@ -90,6 +90,21 @@ const FabricBoard: React.FC<FabricBoardProps> = ({
             data: active.data || {}
         };
 
+        if (active.type === 'line') {
+            const cx = (active.x1 + active.x2) / 2;
+            const cy = (active.y1 + active.y2) / 2;
+            const localP1 = new fabric.Point(active.x1 - cx, active.y1 - cy);
+            const localP2 = new fabric.Point(active.x2 - cx, active.y2 - cy);
+            const matrix = active.calcTransformMatrix();
+            const absP1 = fabric.util.transformPoint(localP1, matrix);
+            const absP2 = fabric.util.transformPoint(localP2, matrix);
+
+            payload.x1 = Math.round(absP1.x);
+            payload.y1 = Math.round(absP1.y);
+            payload.x2 = Math.round(absP2.x);
+            payload.y2 = Math.round(absP2.y);
+        }
+
         onSelectionChange(active.type, payload, isRightClick);
     };
 
@@ -108,46 +123,58 @@ const FabricBoard: React.FC<FabricBoardProps> = ({
     canvas.on('selection:updated', () => handleSelection(false));
     canvas.on('selection:cleared', () => handleSelection(false));
 
+    // Resolve a connection ID to its Fabric object (or parent group if it's a child)
+    const findObjForConnection = (id: string) => {
+        for (const obj of canvas.getObjects()) {
+            if ((obj as any).id === id) return obj;
+            if ((obj as any).type === 'group' && (obj as any).getObjects) {
+                const inner = (obj as any).getObjects().find((o: any) => o.id === id);
+                if (inner) return obj;
+            }
+        }
+        return null;
+    };
+
+    // Recompute the endpoints of a single connection line using the current
+    // getFabricBorderIntersection logic. pTarget for each side is the CENTER
+    // of the other shape (not its border intersection), which is the correct
+    // direction vector to use for the ray-casting.
+    const recomputeConnector = (line: any) => {
+        const startObj = findObjForConnection(line.fromId);
+        const endObj   = findObjForConnection(line.toId);
+        if (!startObj || !endObj) return;
+        const c1 = startObj.getCenterPoint();
+        const c2 = endObj.getCenterPoint();
+        const pStart = getFabricBorderIntersection(startObj, c2);
+        const pEnd   = getFabricBorderIntersection(endObj,   c1);
+        line.set({ x1: pStart.x, y1: pStart.y, x2: pEnd.x, y2: pEnd.y });
+        line.setCoords();
+    };
+
+    // Recompute ALL connectors on the canvas (used after load)
+    const recomputeAllConnectors = () => {
+        canvas.getObjects()
+            .filter((o: any) => o.isConnection)
+            .forEach((line: any) => recomputeConnector(line));
+        canvas.requestRenderAll();
+    };
+
     const updateConnectedLines = (t: any) => {
         if (!t) return;
-        
+
         const targetIds = [t.id].filter(Boolean);
         if (t.type === 'group' && t.getObjects) {
             t.getObjects().forEach((child: any) => {
                 if (child.id) targetIds.push(child.id);
             });
         }
-        
+
         if (targetIds.length === 0) return;
 
-        const lines = canvas.getObjects().filter((o: any) => 
-            o.isConnection && (targetIds.includes(o.fromId) || targetIds.includes(o.toId))
-        );
-
-        const findObjForConnection = (id: string) => {
-            for (const obj of canvas.getObjects()) {
-                if (obj.id === id) return obj;
-                if (obj.type === 'group' && obj.getObjects) {
-                    const inner = obj.getObjects().find((o: any) => o.id === id);
-                    if (inner) return obj;
-                }
-            }
-            return null;
-        };
-
-        lines.forEach((line: any) => {
-            const startObj = findObjForConnection(line.fromId);
-            const endObj = findObjForConnection(line.toId);
-
-            if (startObj && endObj) {
-                const c1 = startObj.getCenterPoint();
-                const c2 = endObj.getCenterPoint();
-                const pStart = getFabricBorderIntersection(startObj, c2);
-                const pEnd = getFabricBorderIntersection(endObj, c1);
-                line.set({ x1: pStart.x, y1: pStart.y, x2: pEnd.x, y2: pEnd.y });
-                line.setCoords();
-            }
-        });
+        canvas.getObjects()
+            .filter((o: any) => o.isConnection &&
+                (targetIds.includes(o.fromId) || targetIds.includes(o.toId)))
+            .forEach((line: any) => recomputeConnector(line));
     };
 
     canvas.on('object:moving', (options: any) => {
@@ -163,22 +190,6 @@ const FabricBoard: React.FC<FabricBoardProps> = ({
 
     canvas.on('object:scaling', (e: any) => {
         const obj = e.target;
-        
-        // Custom logic for Arrow shapes
-        if (obj && obj.data?.type === 'arrow') {
-            const scaleX = obj.scaleX || 1;
-            const newWidth = obj.width * scaleX;
-            obj.set({ scaleX: 1, scaleY: 1 });
-            
-            const line = obj.getObjects().find((o: any) => o.type === 'line' || o.name === 'line');
-            if (line) {
-                const currentW = Math.abs(line.x2 - line.x1);
-                const newW = Math.max(10, currentW * scaleX);
-                line.set({ width: newW, x2: line.x1 + newW });
-                updateGroupMarkers(obj, obj.data.startMarker, obj.data.endMarker, obj.data.strokeColor, obj.data.markerSize || 18);
-            }
-        }
-
         updateConnectedLines(obj);
         handleSelection();
     });
@@ -188,8 +199,29 @@ const FabricBoard: React.FC<FabricBoardProps> = ({
         handleSelection();
     });
 
-    canvas.on('object:modified', () => {
+    canvas.on('object:modified', (options: any) => {
         if (!isInternalUpdate.current) {
+            const obj = options.target;
+            if (obj && obj.data?.type === 'arrow') {
+                const scaleX = obj.scaleX || 1;
+                
+                const line = obj.getObjects().find((o: any) => o.type === 'line' || o.name === 'line');
+                if (line) {
+                    const currentW = Math.abs(line.x2 - line.x1);
+                    const newW = Math.max(10, currentW * scaleX);
+                    line.set({ width: newW, x2: line.x1 + newW });
+                    
+                    obj.set({ scaleX: 1, scaleY: 1 });
+                    
+                    updateGroupMarkers(
+                        obj,
+                        obj.data.startMarker || 'none',
+                        obj.data.endMarker || 'arrow',
+                        obj.data.strokeColor || '#000000',
+                        obj.data.markerSize || 60
+                    );
+                }
+            }
             handleSelection();
             onCanvasModified?.();
         }
@@ -200,6 +232,9 @@ const FabricBoard: React.FC<FabricBoardProps> = ({
         canvas.loadFromJSON(canvasStateJson, () => {
             // S'assurer que oCoords est calculé sur tous les objets
             canvas.getObjects().forEach((obj: any) => obj.setCoords());
+            // Recalculate all connector endpoints now that all objects are
+            // positioned — this corrects any stale stored coordinates.
+            recomputeAllConnectors();
             canvas.renderAll();
             isInternalUpdate.current = false;
         });
