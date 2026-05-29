@@ -25,6 +25,8 @@ const ImagePickerModal: React.FC<ImagePickerModalProps> = ({
     projectImageUrls = []
 }) => {
     const [activeTab, setActiveTab] = useState<'gallery' | 'arasaac' | 'url' | 'upload' | 'ai'>('gallery');
+    const [hoveredId, setHoveredId] = useState<string | null>(null);
+    const [copyToast, setCopyToast] = useState<{ visible: boolean; x: number; y: number; success: boolean }>({ visible: false, x: 0, y: 0, success: true });
     const [customUrl, setCustomUrl] = useState('');
     const [searchTerm, setSearchTerm] = useState('');
     const [activeCategory, setActiveCategory] = useState<string | null>(null);
@@ -246,6 +248,37 @@ const ImagePickerModal: React.FC<ImagePickerModalProps> = ({
         }
     };
 
+    const handleCopyImage = (e: React.MouseEvent, url: string) => {
+        e.stopPropagation();
+        const { clientX, clientY } = e;
+        const img = new Image();
+        img.crossOrigin = 'anonymous';
+        img.onload = () => {
+            const canvas = document.createElement('canvas');
+            canvas.width = img.width;
+            canvas.height = img.height;
+            const ctx = canvas.getContext('2d');
+            if (!ctx) return;
+            ctx.drawImage(img, 0, 0);
+            
+            canvas.toBlob((blob) => {
+                if (blob) {
+                    navigator.clipboard.write([
+                        new ClipboardItem({ 'image/png': blob })
+                    ]).then(() => {
+                        setCopyToast({ visible: true, x: clientX, y: clientY, success: true });
+                        setTimeout(() => setCopyToast(t => ({ ...t, visible: false })), 2000);
+                    }).catch(err => {
+                        console.error('Erreur de copie:', err);
+                        setCopyToast({ visible: true, x: clientX, y: clientY, success: false });
+                        setTimeout(() => setCopyToast(t => ({ ...t, visible: false })), 2500);
+                    });
+                }
+            }, 'image/png');
+        };
+        img.src = url;
+    };
+
     // Reusing the download logic via helper with metadata support
     const downloadImageHelper = (url: string, name: string, tags?: string) => {
         const img = new Image();
@@ -430,6 +463,28 @@ const ImagePickerModal: React.FC<ImagePickerModalProps> = ({
 
     return (
         <div className="modal show d-block" style={{ backgroundColor: 'rgba(0,0,0,0.5)', zIndex: 10000 }} tabIndex={-1}>
+            {/* Toast de confirmation copie */}
+            {copyToast.visible && (
+                <div
+                    style={{
+                        position: 'fixed',
+                        left: copyToast.x + 12,
+                        top: copyToast.y - 36,
+                        zIndex: 20000,
+                        pointerEvents: 'none',
+                        animation: 'fadeInUp 0.2s ease',
+                    }}
+                >
+                    <style>{`@keyframes fadeInUp { from { opacity: 0; transform: translateY(6px); } to { opacity: 1; transform: translateY(0); } }`}</style>
+                    <span
+                        className={`badge px-3 py-2 shadow ${copyToast.success ? 'bg-success' : 'bg-danger'}`}
+                        style={{ fontSize: '0.8rem', borderRadius: '999px', whiteSpace: 'nowrap' }}
+                    >
+                        <i className={`bi ${copyToast.success ? 'bi-clipboard-check' : 'bi-exclamation-circle'} me-2`}></i>
+                        {copyToast.success ? 'Image copiée dans le presse-papier !' : 'Erreur lors de la copie'}
+                    </span>
+                </div>
+            )}
             <div className="modal-dialog modal-xl modal-dialog-centered modal-dialog-scrollable" style={{ maxHeight: '95vh', margin: 'auto' }}>
                 <div className="modal-content" style={{ height: 'auto', maxHeight: '95vh' }}>
                     <div className="modal-header">
@@ -477,9 +532,33 @@ const ImagePickerModal: React.FC<ImagePickerModalProps> = ({
                                         {filteredImages.length > 0 ? (
                                             filteredImages.map((img) => (
                                                 <div key={img.id} className="col-6 col-md-3 col-lg-2 position-relative">
-                                                    <div className="card h-100 cursor-pointer shadow-sm border-0" onClick={() => onSelectImage(img.url)}>
-                                                        <div className="position-relative" style={{ paddingTop: '100%', backgroundColor: '#f8f9fa' }}>
+                                                    <div
+                                                        className="card h-100 cursor-pointer border-0"
+                                                        onClick={() => onSelectImage(img.url)}
+                                                        onMouseEnter={() => setHoveredId(img.id)}
+                                                        onMouseLeave={() => setHoveredId(null)}
+                                                        style={{
+                                                            transform: hoveredId === img.id ? 'scale(1.04)' : 'scale(1)',
+                                                            boxShadow: hoveredId === img.id ? '0 8px 24px rgba(0,0,0,0.18)' : '0 1px 4px rgba(0,0,0,0.08)',
+                                                            transition: 'transform 0.18s ease, box-shadow 0.18s ease',
+                                                        }}
+                                                    >
+                                                        <div className="position-relative" style={{ paddingTop: '100%', backgroundColor: '#f8f9fa', borderRadius: '0.375rem 0.375rem 0 0', overflow: 'hidden' }}>
                                                             <img src={img.thumbnailUrl || img.url} loading="lazy" className="card-img-top position-absolute top-0 start-0 w-100 h-100" alt={img.name} style={{ objectFit: 'contain', padding: '5px' }} />
+                                                            {hoveredId === img.id && (
+                                                                <div
+                                                                    className="position-absolute top-0 start-0 w-100 h-100 d-flex align-items-center justify-content-center"
+                                                                    style={{
+                                                                        background: 'rgba(13, 110, 253, 0.18)',
+                                                                        backdropFilter: 'blur(1px)',
+                                                                        transition: 'opacity 0.18s ease',
+                                                                    }}
+                                                                >
+                                                                    <span className="badge bg-primary px-3 py-2 shadow-sm" style={{ fontSize: '0.75rem', letterSpacing: '0.03em' }}>
+                                                                        <i className="bi bi-check2-circle me-1"></i>Sélectionner
+                                                                    </span>
+                                                                </div>
+                                                            )}
                                                         </div>
                                                         <div className="card-body p-2 bg-white">
                                                             <p className="card-text small text-truncate fw-bold mb-1">{img.name}</p>
@@ -489,17 +568,14 @@ const ImagePickerModal: React.FC<ImagePickerModalProps> = ({
                                                         <button className="btn btn-danger btn-sm position-absolute top-0 end-0 m-1 p-0 px-1 shadow transition-all" onClick={(e) => { e.stopPropagation(); if (confirm('Supprimer ?')) onDeleteImage(img.id); }} style={{ zIndex: 5 }}><i className="bi bi-x"></i></button>
                                                     )}
                                                     <button 
-                                                        className="btn btn-warning btn-sm position-absolute top-0 start-0 m-1 p-0 px-1 shadow transition-all" 
-                                                        title="Modifier avec l'IA"
+                                                        className="btn btn-light text-secondary border-0 btn-sm position-absolute top-0 start-0 m-1 p-0 px-1 shadow-sm transition-all opacity-75" 
+                                                        title="Copier l'image"
                                                         style={{ zIndex: 5, fontSize: '0.8rem' }}
-                                                        onClick={(e) => { 
-                                                            e.stopPropagation(); 
-                                                            setSelectedBaseImg({ url: img.url, name: img.name });
-                                                            setAiFilename("Modif_" + img.name);
-                                                            setActiveTab('ai');
-                                                        }}
+                                                        onMouseEnter={(e) => e.currentTarget.classList.remove('opacity-75')}
+                                                        onMouseLeave={(e) => e.currentTarget.classList.add('opacity-75')}
+                                                        onClick={(e) => handleCopyImage(e, img.url)}
                                                     >
-                                                        <i className="bi bi-stars"></i>
+                                                        <i className="bi bi-copy"></i>
                                                     </button>
                                                 </div>
                                             ))
@@ -528,24 +604,40 @@ const ImagePickerModal: React.FC<ImagePickerModalProps> = ({
                                     <div className="row g-4 p-2">
                                         {arasaacResults.map(item => (
                                             <div key={item._id} className="col-6 col-md-3 col-lg-2">
-                                                <div className="card h-100 shadow-sm cursor-pointer border-0 position-relative" onClick={() => handleSelectArasaac(item)}>
-                                                    <div className="p-3 bg-white d-flex align-items-center justify-content-center" style={{ height: '150px' }}>
+                                                <div
+                                                    className="card h-100 cursor-pointer border-0 position-relative"
+                                                    onClick={() => handleSelectArasaac(item)}
+                                                    onMouseEnter={() => setHoveredId('arasaac-' + item._id)}
+                                                    onMouseLeave={() => setHoveredId(null)}
+                                                    style={{
+                                                        transform: hoveredId === 'arasaac-' + item._id ? 'scale(1.04)' : 'scale(1)',
+                                                        boxShadow: hoveredId === 'arasaac-' + item._id ? '0 8px 24px rgba(0,0,0,0.18)' : '0 1px 4px rgba(0,0,0,0.08)',
+                                                        transition: 'transform 0.18s ease, box-shadow 0.18s ease',
+                                                    }}
+                                                >
+                                                    <div className="p-3 bg-white d-flex align-items-center justify-content-center position-relative" style={{ height: '150px', overflow: 'hidden', borderRadius: '0.375rem 0.375rem 0 0' }}>
                                                         <img src={`https://api.arasaac.org/api/pictograms/${item._id}?color=${searchColor}`} className="img-fluid" style={{ maxHeight: '100%' }} />
+                                                        {hoveredId === 'arasaac-' + item._id && (
+                                                            <div
+                                                                className="position-absolute top-0 start-0 w-100 h-100 d-flex align-items-center justify-content-center"
+                                                                style={{ background: 'rgba(13, 110, 253, 0.18)', backdropFilter: 'blur(1px)' }}
+                                                            >
+                                                                <span className="badge bg-primary px-3 py-2 shadow-sm" style={{ fontSize: '0.75rem', letterSpacing: '0.03em' }}>
+                                                                    <i className="bi bi-check2-circle me-1"></i>Sélectionner
+                                                                </span>
+                                                            </div>
+                                                        )}
                                                     </div>
                                                     <div className="card-footer bg-light p-2 text-center"><small className="fw-bold text-truncate d-block">{item.keywords?.[0]?.keyword}</small></div>
                                                     <button 
-                                                        className="btn btn-warning btn-sm position-absolute top-0 start-0 m-1 p-0 px-1 shadow transition-all" 
-                                                        title="Modifier avec l'IA"
+                                                        className="btn btn-light text-secondary border-0 btn-sm position-absolute top-0 start-0 m-1 p-0 px-1 shadow-sm transition-all opacity-75" 
+                                                        title="Copier l'image"
                                                         style={{ zIndex: 5, fontSize: '0.8rem' }}
-                                                        onClick={(e) => { 
-                                                            e.stopPropagation(); 
-                                                            const name = item.keywords?.[0]?.keyword || "Picto";
-                                                            setSelectedBaseImg({ url: `https://api.arasaac.org/api/pictograms/${item._id}?color=true`, name });
-                                                            setAiFilename("Modif_" + name);
-                                                            setActiveTab('ai');
-                                                        }}
+                                                        onMouseEnter={(e) => e.currentTarget.classList.remove('opacity-75')}
+                                                        onMouseLeave={(e) => e.currentTarget.classList.add('opacity-75')}
+                                                        onClick={(e) => handleCopyImage(e, `https://api.arasaac.org/api/pictograms/${item._id}?color=${searchColor}`)}
                                                     >
-                                                        <i className="bi bi-stars"></i>
+                                                        <i className="bi bi-copy"></i>
                                                     </button>
                                                 </div>
                                             </div>
