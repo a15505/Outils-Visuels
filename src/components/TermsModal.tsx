@@ -106,7 +106,7 @@ const TermsModal: React.FC<TermsModalProps> = ({ show, onClose }) => {
             )}
 
             <div className="mt-4 pt-3 border-top text-center fw-bold text-secondary">
-                Création de l'outil : RÉCIT SED - Version V26
+                Création de l'outil : RÉCIT SED - Version V27
             </div>
           </div>
           <div className="modal-footer">

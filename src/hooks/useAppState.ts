@@ -15,7 +15,7 @@ export const useAppState = (fabricCanvasRef: React.MutableRefObject<any>) => {
   ]);
   const [activeSheetId, setActiveSheetId] = useState<string>(sheets[0].id);
 
-  const [isSnapping, setIsSnapping] = useState(true);
+  const [isSnapping, setIsSnapping] = useState(false);
   const [viewMode, setViewMode] = useState<ViewMode>('edit');
   const [editSubMode, setEditSubMode] = useState<EditSubMode>('cards');
   const [paperType, setPaperType] = useState<PaperType>(PaperType.LETTER);

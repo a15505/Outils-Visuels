@@ -85,18 +85,17 @@ const ImagePickerModal: React.FC<ImagePickerModalProps> = ({
     const fileInputRef = useRef<HTMLInputElement>(null);
 
     // AI State
-    const [aiSearchQuery, setAiSearchQuery] = useState('');
-    const [aiImages, setAiImages] = useState<any[]>([]);
-    const [selectedBaseImg, setSelectedBaseImg] = useState<{ url: string, name: string } | null>(null);
-    const [aiInstructions, setAiInstructions] = useState('');
+    const [aiContext, setAiContext] = useState("Rôle : Agis comme un illustrateur expert en création de matériel pédagogique et visuel pour des élèves ayant un Trouble du Spectre de l'Autisme (TSA).\n\nObjectif : Génère une image claire, épurée et explicite pour illustrer l'action.");
+    const [aiActionDesc, setAiActionDesc] = useState("Se laver les mains");
     const [aiResultPreview, setAiResultPreview] = useState<string | null>(null);
     const [aiFilename, setAiFilename] = useState('');
     const [aiTags, setAiTags] = useState('');
 
     // AI Prompt Options
-    const [aiOptWhiteBg, setAiOptWhiteBg] = useState(false);
-    const [aiOptNoColor, setAiOptNoColor] = useState(false);
-    const [aiOptOutlines, setAiOptOutlines] = useState(false);
+    const [aiOptWhiteBg, setAiOptWhiteBg] = useState(true);
+    const [aiOptNoColor, setAiOptNoColor] = useState(true);
+    const [aiOptOutlines, setAiOptOutlines] = useState(true);
+    const [aiOptSquare, setAiOptSquare] = useState(true);
 
     // Filter logic for local gallery
     const categories = useMemo(() => {
@@ -190,7 +189,7 @@ const ImagePickerModal: React.FC<ImagePickerModalProps> = ({
     };
 
     const handleArasaacSearch = () => searchArasaacApi(arasaacQuery, setArasaacResults);
-    const handleAiArasaacSearch = () => searchArasaacApi(aiSearchQuery, setAiImages);
+
 
     const handleSelectArasaac = (item: any) => {
         const imgUrl = `https://api.arasaac.org/api/pictograms/${item._id}?color=${searchColor}`;
@@ -211,46 +210,37 @@ const ImagePickerModal: React.FC<ImagePickerModalProps> = ({
         setArasaacResults([]);
     };
 
-    // --- AI WORKFLOW ---
-    const handleSelectBaseImage = (item: any) => {
-        const imgUrl = `https://api.arasaac.org/api/pictograms/${item._id}?color=true`; // AI prefers color usually
-        const name = (item.keywords && item.keywords.length > 0) ? item.keywords[0].keyword : aiSearchQuery;
-        setSelectedBaseImg({ url: imgUrl, name });
-        setAiFilename("Modif_" + name);
-        setAiTags(item.tags ? item.tags.join(', ') : '');
-    };
+
 
     const handleCopyPrompt = () => {
-        if (!selectedBaseImg) return;
-
         let extraInstructions = "";
         if (aiOptWhiteBg) extraInstructions += " L'arrière-plan doit être blanc uni.";
         if (aiOptNoColor) extraInstructions += " L'image doit être en noir et blanc, sans couleurs.";
         if (aiOptOutlines) extraInstructions += " Style dessin au trait (line art) uniquement, contours noirs, pas de remplissage.";
+        if (aiOptSquare) extraInstructions += " Le format de l'image doit être carré.";
 
-        const prompt = `Voici une image source : ${selectedBaseImg.url}\nInstructions : ${aiInstructions || "Modifier selon le contexte"}.${extraInstructions}\nMerci de me renvoyer uniquement l'image modifiée.`;
+        const prompt = `${aiContext}\n\nDescription de l'action : ${aiActionDesc}\n\nConsignes supplémentaires :${extraInstructions}`;
 
         navigator.clipboard.writeText(prompt).then(() => {
-            alert("Prompt copié ! Collez-le dans Gemini.");
+            alert("Prompt copié ! Collez-le dans votre IA générative.");
         });
     };
 
     const handleAiImport = () => {
         if (aiResultPreview && aiFilename) {
             const tagsArray = aiTags.split(',').map(t => t.trim()).filter(t => t);
-            onUploadImage(aiResultPreview, aiFilename, tagsArray.length > 0 ? tagsArray : ['IA', 'Modifié']);
+            onUploadImage(aiResultPreview, aiFilename, tagsArray.length > 0 ? tagsArray : ['IA', 'Généré']);
             // Reset
             setAiResultPreview(null);
-            setAiInstructions('');
-            setSelectedBaseImg(null);
+            setAiContext("Rôle : Agis comme un illustrateur expert en création de matériel pédagogique et visuel pour des élèves ayant un Trouble du Spectre de l'Autisme (TSA).\n\nObjectif : Génère une image claire, épurée et explicite pour illustrer l'action.");
+            setAiActionDesc("Se laver les mains");
             setAiFilename('');
             setAiTags('');
-            setAiImages([]);
-            setAiSearchQuery('');
 
-            setAiOptWhiteBg(false);
-            setAiOptNoColor(false);
-            setAiOptOutlines(false);
+            setAiOptWhiteBg(true);
+            setAiOptNoColor(true);
+            setAiOptOutlines(true);
+            setAiOptSquare(true);
 
             setActiveTab('gallery');
         }
@@ -333,14 +323,8 @@ const ImagePickerModal: React.FC<ImagePickerModalProps> = ({
                                 setUploadPreview(res);
                                 setUploadName("Image_Collee");
                             } else if (activeTab === 'ai') {
-                                // Priorité au résultat si une source existe déjà, sinon on remplit la source
-                                if (!selectedBaseImg) {
-                                    setSelectedBaseImg({ url: res, name: "Source_Collee" });
-                                    setAiFilename("Modif_Source");
-                                } else {
-                                    setAiResultPreview(res);
-                                    if (!aiFilename) setAiFilename("Resultat_IA");
-                                }
+                                setAiResultPreview(res);
+                                if (!aiFilename) setAiFilename("Image_Generee_IA");
                             }
                         };
                         reader.readAsDataURL(blob);
@@ -457,7 +441,7 @@ const ImagePickerModal: React.FC<ImagePickerModalProps> = ({
                         <ul className="nav nav-tabs mb-3 flex-shrink-0">
                             <li className="nav-item"><button className={`nav-link ${activeTab === 'gallery' ? 'active' : ''}`} onClick={() => setActiveTab('gallery')}><i className="bi bi-images me-2"></i>Galerie</button></li>
                             <li className="nav-item"><button className={`nav-link ${activeTab === 'arasaac' ? 'active' : ''}`} onClick={() => setActiveTab('arasaac')}><i className="bi bi-search me-2"></i>ARASAAC</button></li>
-                            <li className="nav-item"><button className={`nav-link ${activeTab === 'ai' ? 'active' : ''}`} onClick={() => setActiveTab('ai')}><i className="bi bi-stars me-2 text-warning"></i>Modification IA</button></li>
+                            <li className="nav-item"><button className={`nav-link ${activeTab === 'ai' ? 'active' : ''}`} onClick={() => setActiveTab('ai')}><i className="bi bi-stars me-2 text-warning"></i>Génération IA</button></li>
                             <li className="nav-item"><button className={`nav-link ${activeTab === 'upload' ? 'active' : ''}`} onClick={() => setActiveTab('upload')}><i className="bi bi-cloud-upload me-2"></i>Importer</button></li>
                             <li className="nav-item"><button className={`nav-link ${activeTab === 'url' ? 'active' : ''}`} onClick={() => setActiveTab('url')}><i className="bi bi-link-45deg me-2"></i>URL</button></li>
                         </ul>
@@ -573,39 +557,20 @@ const ImagePickerModal: React.FC<ImagePickerModalProps> = ({
                             {/* --- TAB: AI MODIFICATION --- */}
                             {activeTab === 'ai' && (
                                 <div className="row h-100 p-2 g-3">
-                                    {/* 1. SOURCE */}
+                                    {/* 1. EDITION REQUETE */}
                                     <div className="col-md-4 border-end d-flex flex-column">
-                                        <label className="form-label fw-bold text-primary">1. Image Source</label>
+                                        <label className="form-label fw-bold text-primary">1. Édition de la requête</label>
                                         
-                                        <div className="input-group input-group-sm mb-2">
-                                            <input type="text" className="form-control" placeholder="Chercher picto..." maxLength={150} value={aiSearchQuery} onChange={(e) => setAiSearchQuery(e.target.value)} onKeyDown={(e) => e.key === 'Enter' && handleAiArasaacSearch()} />
-                                            <button className="btn btn-outline-primary" onClick={handleAiArasaacSearch}><i className="bi bi-search"></i></button>
-                                        </div>
-
-                                        <div className="row g-2 overflow-auto flex-grow-1 border rounded bg-light p-2 mb-2" style={{ maxHeight: '300px' }}>
-                                            {aiImages.length === 0 && <div className="col-12 text-center small text-muted mt-5">Recherche pour commencer.</div>}
-                                            {aiImages.map(item => (
-                                                <div key={item._id} className="col-4">
-                                                    <div className="card h-100 shadow-sm cursor-pointer p-1" onClick={() => handleSelectBaseImage(item)}>
-                                                        <img src={`https://api.arasaac.org/api/pictograms/${item._id}?color=true`} className="img-fluid" style={{ height: '60px', objectFit: 'contain' }} />
-                                                    </div>
-                                                </div>
-                                            ))}
-                                        </div>
-
-                                        {selectedBaseImg && (
-                                            <div className="text-center p-2 bg-light rounded border position-relative">
-                                                <small className="d-block text-muted mb-1">Sélectionnée :</small>
-                                                <img src={selectedBaseImg.url} style={{ height: '60px' }} className="img-thumbnail" />
-                                                <button className="btn btn-danger btn-sm position-absolute top-0 end-0 m-1 rounded-circle p-1" style={{ width: '24px', height: '24px', lineHeight: '10px' }} onClick={() => setSelectedBaseImg(null)}><i className="bi bi-x"></i></button>
-                                            </div>
-                                        )}
+                                        <label className="form-label small fw-bold mt-2 mb-1">Contexte</label>
+                                        <textarea className="form-control mb-2" rows={5} value={aiContext} onChange={(e) => setAiContext(e.target.value)}></textarea>
+                                        
+                                        <label className="form-label small fw-bold mb-1">Description de l'action</label>
+                                        <textarea className="form-control mb-2 flex-grow-1" value={aiActionDesc} onChange={(e) => setAiActionDesc(e.target.value)}></textarea>
                                     </div>
 
-                                    {/* 2. PROMPT */}
+                                    {/* 2. PROMPT OPTIONS */}
                                     <div className="col-md-4 border-end d-flex flex-column">
-                                        <label className="form-label fw-bold text-primary">2. Instructions IA</label>
-                                        <textarea className="form-control mb-2" rows={3} placeholder="Ex: Ajoute un chapeau rouge..." value={aiInstructions} onChange={(e) => setAiInstructions(e.target.value)}></textarea>
+                                        <label className="form-label fw-bold text-primary">2. Options de l'image</label>
 
                                         <div className="mb-2 bg-light p-2 rounded border small">
                                             <div className="form-check">
@@ -620,27 +585,31 @@ const ImagePickerModal: React.FC<ImagePickerModalProps> = ({
                                                 <input className="form-check-input" type="checkbox" id="aiOptOutlines" checked={aiOptOutlines} onChange={(e) => setAiOptOutlines(e.target.checked)} />
                                                 <label className="form-check-label" htmlFor="aiOptOutlines">Contours uniquement</label>
                                             </div>
+                                            <div className="form-check">
+                                                <input className="form-check-input" type="checkbox" id="aiOptSquare" checked={aiOptSquare} onChange={(e) => setAiOptSquare(e.target.checked)} />
+                                                <label className="form-check-label" htmlFor="aiOptSquare">Format d'image carrée</label>
+                                            </div>
                                         </div>
 
+                                        <label className="form-label small fw-bold mb-1 mt-2">Prompt généré</label>
+                                        <textarea className="form-control mb-3 flex-grow-1 bg-light text-muted" readOnly value={`${aiContext}\n\nDescription de l'action : ${aiActionDesc}\n\nConsignes supplémentaires :${(aiOptWhiteBg ? " L'arrière-plan doit être blanc uni." : "")}${(aiOptNoColor ? " L'image doit être en noir et blanc, sans couleurs." : "")}${(aiOptOutlines ? " Style dessin au trait (line art) uniquement, contours noirs, pas de remplissage." : "")}${(aiOptSquare ? " Le format de l'image doit être carré." : "")}`}></textarea>
+
                                         <div className="d-grid gap-2">
-                                            <button className="btn btn-warning text-dark" onClick={handleCopyPrompt} disabled={!selectedBaseImg}>
+                                            <button className="btn btn-warning text-dark" onClick={handleCopyPrompt}>
                                                 <i className="bi bi-clipboard me-2"></i>Copier le Prompt
                                             </button>
+                                            <a href="https://m365.cloud.microsoft/chat" target="_blank" rel="noreferrer" className="btn btn-outline-primary">
+                                                <i className="bi bi-box-arrow-up-right me-2"></i>Ouvrir Copilot
+                                            </a>
                                             <a href="https://gemini.google.com/" target="_blank" rel="noreferrer" className="btn btn-outline-dark">
                                                 <i className="bi bi-box-arrow-up-right me-2"></i>Ouvrir Gemini
                                             </a>
-                                        </div>
-                                        <div className="alert alert-info mt-3 py-2 small">
-                                            1. Copiez le prompt.<br />
-                                            2. Dans Gemini, choisissez le modèle <strong>🍌 Créer une image</strong>.<br />
-                                            3. Collez le prompt et générez.<br />
-                                            4. Copiez l'image obtenue et collez-la ici (Ctrl+V).
                                         </div>
                                     </div>
 
                                     {/* 3. RESULT */}
                                     <div className="col-md-4 d-flex flex-column">
-                                        <label className="form-label fw-bold text-primary">3. Résultat</label>
+                                        <label className="form-label fw-bold text-primary">3. Coller l'image</label>
                                         <div className="flex-grow-1 bg-light border border-2 border-dashed rounded d-flex align-items-center justify-content-center p-3 mb-3 position-relative" style={{ minHeight: '150px' }}>
                                             {aiResultPreview ? (
                                                 <img src={aiResultPreview} className="img-fluid" style={{ maxHeight: '180px' }} />
@@ -653,7 +622,7 @@ const ImagePickerModal: React.FC<ImagePickerModalProps> = ({
                                         </div>
                                         <div className="mb-2">
                                             <input type="text" className="form-control form-control-sm mb-1" maxLength={200} placeholder="Nom" value={aiFilename} onChange={(e) => setAiFilename(e.target.value)} />
-                                            <input type="text" className="form-control form-control-sm" maxLength={300} placeholder="Tags (ex: rouge, modifié)" value={aiTags} onChange={(e) => setAiTags(e.target.value)} />
+                                            <input type="text" className="form-control form-control-sm" maxLength={300} placeholder="Tags (ex: généré, IA)" value={aiTags} onChange={(e) => setAiTags(e.target.value)} />
                                         </div>
                                         <div className="d-flex gap-2">
                                             <button className="btn btn-primary w-50" disabled={!aiResultPreview} onClick={handleAiImport}><i className="bi bi-box-arrow-in-down me-1"></i>Importer</button>
@@ -685,7 +654,11 @@ const ImagePickerModal: React.FC<ImagePickerModalProps> = ({
                                                         <button className="btn btn-danger btn-sm position-absolute top-0 end-0 rounded-circle" style={{ transform: 'translate(25%, -25%)', zIndex: 10 }} onClick={handleClearUpload}><i className="bi bi-x-lg"></i></button>
                                                     </div>
                                                 ) : (
-                                                    <div className="text-muted pointer-events-none"><i className="bi bi-cloud-arrow-up fs-1 mb-2 d-block"></i><span className="fw-bold">Glisser-déposer</span></div>
+                                                    <div className="text-muted pointer-events-none">
+                                                        <i className="bi bi-cloud-arrow-up fs-1 mb-2 d-block"></i>
+                                                        <span className="fw-bold d-block">Glisser-déposer</span>
+                                                        <small className="d-block mt-1">CTRL+V (pour coller l'image)</small>
+                                                    </div>
                                                 )}
                                                 <input ref={fileInputRef} type="file" className="form-control mt-3" accept="image/png,image/jpeg,image/gif,image/webp,image/avif" onChange={handleFileSelect} />
                                             </div>

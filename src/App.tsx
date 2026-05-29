@@ -248,7 +248,7 @@ const App: React.FC = () => {
         logo: loadedData.logo || appState.logoSettings,
         gallery: loadedData.gallery || [],
         globalFont: loadedData.globalFont || 'Ubuntu',
-        isSnappingEnabled: loadedData.isSnappingEnabled ?? true,
+        isSnappingEnabled: loadedData.isSnappingEnabled ?? false,
         viewMode: 'edit',
         editSubMode: 'cards'
       };
