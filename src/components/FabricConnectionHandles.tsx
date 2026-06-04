@@ -34,6 +34,20 @@ const FabricConnectionHandles: React.FC<FabricConnectionHandlesProps> = ({
 
         if (onSaveToHistory) onSaveToHistory();
 
+        // Capturer la position ABSOLUE de l'extrémité fixe UNE SEULE FOIS au début du glisser.
+        // selectedObject.x1/y1/x2/y2 sont des coordonnées absolues du canvas
+        // (calculées par FabricBoard.handleSelection via calcTransformMatrix).
+        //
+        // En conservant cette valeur constante tout au long du glisser, on garantit que
+        // l'extrémité fixe ne bouge jamais — même si l'état interne de l'objet Fabric
+        // est recalculé entre deux frames (ambiguïté coordonnées locales vs absolues).
+        const fixedX = extremity === 'start'
+            ? (selectedObject?.x2 as number ?? 0)
+            : (selectedObject?.x1 as number ?? 0);
+        const fixedY = extremity === 'start'
+            ? (selectedObject?.y2 as number ?? 0)
+            : (selectedObject?.y1 as number ?? 0);
+
         const container = document.getElementById('canvas-container');
         if (!container) return;
 
@@ -45,9 +59,11 @@ const FabricConnectionHandles: React.FC<FabricConnectionHandlesProps> = ({
 
             if (onUpdateLine) {
                 if (extremity === 'start') {
-                    onUpdateLine({ x1: x, y1: y });
+                    // x1,y1 = position de la souris ; x2,y2 = extrémité fixe capturée
+                    onUpdateLine({ x1: x, y1: y, x2: fixedX, y2: fixedY });
                 } else {
-                    onUpdateLine({ x2: x, y2: y });
+                    // x1,y1 = extrémité fixe capturée ; x2,y2 = position de la souris
+                    onUpdateLine({ x1: fixedX, y1: fixedY, x2: x, y2: y });
                 }
             }
         };
@@ -60,6 +76,7 @@ const FabricConnectionHandles: React.FC<FabricConnectionHandlesProps> = ({
         window.addEventListener('mousemove', handleMouseMove);
         window.addEventListener('mouseup', handleMouseUp);
     };
+
 
     // Determine which objects to show handles for
     const objectsToShow = [
