@@ -98,6 +98,7 @@ const ImagePickerModal: React.FC<ImagePickerModalProps> = ({
     const [aiOptNoColor, setAiOptNoColor] = useState(true);
     const [aiOptOutlines, setAiOptOutlines] = useState(true);
     const [aiOptSquare, setAiOptSquare] = useState(true);
+    const [aiOptSimplify, setAiOptSimplify] = useState(true);
 
     // Filter logic for local gallery
     const categories = useMemo(() => {
@@ -143,8 +144,10 @@ const ImagePickerModal: React.FC<ImagePickerModalProps> = ({
         combinedGallery = [...combinedGallery, ...projectImages];
 
         // 3. Apply category filter
-        if (activeCategory === "Images locales") {
-            // Include both project-specific images AND gallery images tagged/categorized as local
+        if (activeCategory === "__PROJET__") {
+            // Filtre "Projet" : toutes les images effectivement utilisées dans le projet
+            combinedGallery = combinedGallery.filter(img => img.tags.includes("Projet") || img.category === "Images locales");
+        } else if (activeCategory === "Images locales") {
             combinedGallery = combinedGallery.filter(img => img.category === "Images locales" || img.tags.includes("Projet"));
         } else if (activeCategory) {
             combinedGallery = combinedGallery.filter(img => img.category === activeCategory);
@@ -220,6 +223,7 @@ const ImagePickerModal: React.FC<ImagePickerModalProps> = ({
         if (aiOptNoColor) extraInstructions += " L'image doit être en noir et blanc, sans couleurs.";
         if (aiOptOutlines) extraInstructions += " Style dessin au trait (line art) uniquement, contours noirs, pas de remplissage.";
         if (aiOptSquare) extraInstructions += " Le format de l'image doit être carré.";
+        if (aiOptSimplify) extraInstructions += " N’inclus pas d’écriture. Simplifie l’image au maximum en enlevant tout détails, par exemple ne pas mettre beaucoup de bulles et d’éclaboussures pour un pictogramme montrant comment se laver les mains.";
 
         const prompt = `${aiContext}\n\nDescription de l'action : ${aiActionDesc}\n\nConsignes supplémentaires :${extraInstructions}`;
 
@@ -243,6 +247,7 @@ const ImagePickerModal: React.FC<ImagePickerModalProps> = ({
             setAiOptNoColor(true);
             setAiOptOutlines(true);
             setAiOptSquare(true);
+            setAiOptSimplify(true);
 
             setActiveTab('gallery');
         }
@@ -518,7 +523,14 @@ const ImagePickerModal: React.FC<ImagePickerModalProps> = ({
                                                 style={{ cursor: 'pointer', userSelect: 'none' }}
                                                 onClick={() => setActiveCategory(null)}
                                             >Toutes</span>
-                                            {categories.map(cat => (
+                                            {projectImageUrls.length > 0 && (
+                                                <span
+                                                    className={`badge rounded-pill bg-${activeCategory === '__PROJET__' ? 'success shadow-sm' : 'light text-dark border'} px-3 py-2 cursor-pointer transition-all`}
+                                                    style={{ cursor: 'pointer', userSelect: 'none' }}
+                                                    onClick={() => setActiveCategory('__PROJET__')}
+                                                ><i className="bi bi-folder2-open me-1"></i>Projet</span>
+                                            )}
+                                            {categories.filter(cat => cat !== 'Images locales').map(cat => (
                                                 <span
                                                     key={cat}
                                                     className={`badge rounded-pill bg-${activeCategory === cat ? 'primary shadow-sm' : 'light text-dark border'} px-3 py-2 cursor-pointer transition-all`}
@@ -681,14 +693,18 @@ const ImagePickerModal: React.FC<ImagePickerModalProps> = ({
                                                 <input className="form-check-input" type="checkbox" id="aiOptSquare" checked={aiOptSquare} onChange={(e) => setAiOptSquare(e.target.checked)} />
                                                 <label className="form-check-label" htmlFor="aiOptSquare">Format d'image carrée</label>
                                             </div>
+                                            <div className="form-check">
+                                                <input className="form-check-input" type="checkbox" id="aiOptSimplify" checked={aiOptSimplify} onChange={(e) => setAiOptSimplify(e.target.checked)} />
+                                                <label className="form-check-label" htmlFor="aiOptSimplify">Simplifier l'image</label>
+                                            </div>
                                         </div>
 
                                         <label className="form-label small fw-bold mb-1 mt-2">Prompt généré</label>
-                                        <textarea className="form-control mb-3 flex-grow-1 bg-light text-muted" readOnly value={`${aiContext}\n\nDescription de l'action : ${aiActionDesc}\n\nConsignes supplémentaires :${(aiOptWhiteBg ? " L'arrière-plan doit être blanc uni." : "")}${(aiOptNoColor ? " L'image doit être en noir et blanc, sans couleurs." : "")}${(aiOptOutlines ? " Style dessin au trait (line art) uniquement, contours noirs, pas de remplissage." : "")}${(aiOptSquare ? " Le format de l'image doit être carré." : "")}`}></textarea>
+                                        <textarea className="form-control mb-3 flex-grow-1 bg-light text-muted" readOnly value={`${aiContext}\n\nDescription de l'action : ${aiActionDesc}\n\nConsignes supplémentaires :${(aiOptWhiteBg ? " L'arrière-plan doit être blanc uni." : "")}${(aiOptNoColor ? " L'image doit être en noir et blanc, sans couleurs." : "")}${(aiOptOutlines ? " Style dessin au trait (line art) uniquement, contours noirs, pas de remplissage." : "")}${(aiOptSquare ? " Le format de l'image doit être carré." : "")}${(aiOptSimplify ? " N’inclus pas d’écriture. Simplifie l’image au maximum en enlevant tout détails, par exemple ne pas mettre beaucoup de bulles et d’éclaboussures pour un pictogramme montrant comment se laver les mains." : "")}`}></textarea>
 
                                         <div className="d-grid gap-2">
                                             <button className="btn btn-warning text-dark" onClick={handleCopyPrompt}>
-                                                <i className="bi bi-clipboard me-2"></i>Copier le Prompt
+                                                <i className="bi bi-clipboard me-2"></i>Copier la requête
                                             </button>
                                             <a href="https://m365.cloud.microsoft/chat" target="_blank" rel="noreferrer" className="btn btn-outline-primary">
                                                 <i className="bi bi-box-arrow-up-right me-2"></i>Ouvrir Copilot
@@ -712,13 +728,8 @@ const ImagePickerModal: React.FC<ImagePickerModalProps> = ({
                                                 </div>
                                             )}
                                         </div>
-                                        <div className="mb-2">
-                                            <input type="text" className="form-control form-control-sm mb-1" maxLength={200} placeholder="Nom" value={aiFilename} onChange={(e) => setAiFilename(e.target.value)} />
-                                            <input type="text" className="form-control form-control-sm" maxLength={300} placeholder="Tags (ex: généré, IA)" value={aiTags} onChange={(e) => setAiTags(e.target.value)} />
-                                        </div>
-                                        <div className="d-flex gap-2">
-                                            <button className="btn btn-primary w-50" disabled={!aiResultPreview} onClick={handleAiImport}><i className="bi bi-box-arrow-in-down me-1"></i>Importer</button>
-                                            <button className="btn btn-outline-success w-50" disabled={!aiResultPreview} onClick={() => downloadImageHelper(aiResultPreview!, aiFilename, aiTags)}><i className="bi bi-download me-1"></i>.JPG</button>
+                                        <div className="d-flex gap-2 mt-auto">
+                                            <button className="btn btn-primary w-100" disabled={!aiResultPreview} onClick={handleAiImport}><i className="bi bi-box-arrow-in-down me-1"></i>Importer</button>
                                         </div>
                                     </div>
                                 </div>

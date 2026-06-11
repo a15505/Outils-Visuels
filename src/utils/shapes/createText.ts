@@ -57,6 +57,7 @@ export const createText = (text: string, color: string, left: number, top: numbe
     fontSize: options?.fontSize || 24,
     fontWeight: options?.fontWeight || 'normal',
     fontStyle: options?.fontStyle || 'normal',
+    textAlign: 'center',
     originX: 'center',
     originY: 'center',
     rx: 5,

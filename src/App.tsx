@@ -607,6 +607,7 @@ const App: React.FC = () => {
     }
     if (props.fontFamily !== undefined) active.set('fontFamily', props.fontFamily);
     if (props.fontWeight !== undefined) active.set('fontWeight', props.fontWeight);
+    if (props.textAlign !== undefined) active.set('textAlign', props.textAlign);
     
     if (props.textPadding !== undefined) active.set('textPadding', props.textPadding);
     if (props.backgroundColor !== undefined) active.set('backgroundColor', props.backgroundColor);

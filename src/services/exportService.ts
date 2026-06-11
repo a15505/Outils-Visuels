@@ -84,14 +84,20 @@ export const exportToPdf = async (elementId: string, paper: PaperSettings, fileN
 
     const imgData = canvas.toDataURL('image/png');
 
-    // Ne pas passer "orientation" avec un format personnalisé : jsPDF échange
-    // silencieusement les dimensions [width, height] pour respecter l'orientation,
-    // ce qui décale l'image et laisse une bande grise sur le côté.
-    // On passe uniquement format + unit, puis on lit les dims réelles de la page.
+    // Détecter l'orientation à partir des dimensions du papier.
+    // jsPDF reçoit toujours [côté court, côté long] + l'orientation explicite :
+    // en paysage il retourne une page de [longSide × shortSide], en portrait [shortSide × longSide].
+    // Sans orientation explicite, jsPDF utilise le portrait par défaut et échange les dims
+    // silencieusement, ce qui transforme une page paysage en page portrait (bug d'étirement).
+    const isLandscape = paper.width > paper.height;
+    const shortSide = Math.min(paper.width, paper.height);
+    const longSide  = Math.max(paper.width, paper.height);
+
     // eslint-disable-next-line new-cap
     const pdf = new jsPDF({
+      orientation: isLandscape ? 'landscape' : 'portrait',
       unit: 'px',
-      format: [paper.width, paper.height]
+      format: [shortSide, longSide]
     });
 
     // Dimensions réelles allouées par jsPDF (peuvent différer si conversion interne)

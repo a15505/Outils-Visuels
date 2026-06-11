@@ -78,6 +78,8 @@ const FabricBoard: React.FC<FabricBoardProps> = ({
             strokeWidth: active.data?.type === 'arrow' ? active.data.strokeWidth : (active.strokeWidth || 0),
             markerSize: active.data?.type === 'arrow' ? (active.data.markerSize || 18) : undefined,
             fontFamily: active.fontFamily || 'Ubuntu',
+            fontWeight: active.fontWeight || 'normal',
+            textAlign: active.textAlign || 'center',
             textPadding: active.textPadding || 0,
             backgroundColor: active.backgroundColor || '',
             shadow: active.shadow ? {

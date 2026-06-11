@@ -127,6 +127,25 @@ const PropertyPanel: React.FC<PropertyPanelProps> = ({ selectedObject, onUpdate,
 
       {localValues.type === 'i-text' && (
         <div className="mb-2">
+          <label className="form-label small fw-bold mb-1 text-secondary d-block" style={{ fontSize: '0.7rem' }}>Alignement</label>
+          <div className="btn-group w-100" role="group">
+            {(['left', 'center', 'right'] as const).map((align) => (
+              <button
+                key={align}
+                type="button"
+                className={`btn btn-sm ${(localValues.textAlign || 'center') === align ? 'btn-dark' : 'btn-outline-secondary'}`}
+                onClick={() => handleInputChange('textAlign', align)}
+                title={align === 'left' ? 'Gauche' : align === 'center' ? 'Centré' : 'Droite'}
+              >
+                <i className={`bi bi-text-${align === 'left' ? 'left' : align === 'center' ? 'center' : 'right'}`}></i>
+              </button>
+            ))}
+          </div>
+        </div>
+      )}
+
+      {localValues.type === 'i-text' && (
+        <div className="mb-2">
            <InputField onChange={handleInputChange} label="Espacement (Padding)" value={localValues.textPadding || 0} prop="textPadding" min={0} />
         </div>
       )}
