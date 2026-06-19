@@ -77,30 +77,16 @@ const App: React.FC = () => {
     }
   }, [appState.viewMode]);
 
-  // Effect: Load Fabric when Active Sheet changes
+  // Effect: Réinitialise l'état de sélection React lors d'un changement de feuille.
+  // Les opérations canvas (clear + loadFromJSON) sont désormais gérées directement dans
+  // useAppState (handleSwitchSheet, handleAddSheet, etc.) afin d'éliminer les problèmes de
+  // fermeture obsolète (stale closure) qui provoquaient la contamination inter-feuilles.
   useEffect(() => {
     const fabric = (window as any).fabric;
     if (fabric && fabric.Object) {
       fabric.Object.prototype.strokeUniform = true;
     }
-
-    if (!fabricCanvasRef.current) return;
-
-    fabricCanvasRef.current.clear();
-    fabricCanvasRef.current.setBackgroundColor('transparent', () => fabricCanvasRef.current.renderAll());
-
-    // Réinitialiser la sélection React lors d'un changement de feuille
     setSelectedFabricData(null);
-
-    const sheetToLoad = appState.sheets.find(s => s.id === appState.activeSheetId);
-    if (sheetToLoad && sheetToLoad.canvasState) {
-      fabricCanvasRef.current.loadFromJSON(sheetToLoad.canvasState, () => {
-        // S'assurer que oCoords est calculé sur tous les objets avant tout rendu
-        fabricCanvasRef.current.getObjects().forEach((obj: any) => obj.setCoords());
-        fabricCanvasRef.current.renderAll();
-        appState.updateFabricFonts(appState.globalFont);
-      });
-    }
   }, [appState.activeSheetId]);
 
   // Effect: Suppression avec la touche "Suppr"

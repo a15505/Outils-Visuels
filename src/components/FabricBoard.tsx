@@ -29,11 +29,16 @@ const FabricBoard: React.FC<FabricBoardProps> = ({
   const fabricRef = useRef<any | null>(null);
   const isInternalUpdate = useRef(false);
   const snappingRef = useRef(isSnapping);
+  const callbacksRef = useRef({ onSelectionChange, onCanvasModified });
 
   // Sync ref with prop to use inside events without re-binding
   useEffect(() => {
     snappingRef.current = isSnapping;
   }, [isSnapping]);
+
+  useEffect(() => {
+    callbacksRef.current = { onSelectionChange, onCanvasModified };
+  }, [onSelectionChange, onCanvasModified]);
 
   useEffect(() => {
     if (!canvasRef.current || !fabric) return;
@@ -56,7 +61,7 @@ const FabricBoard: React.FC<FabricBoardProps> = ({
     const handleSelection = (isRightClick = false) => {
         const active = canvas.getActiveObject();
         if (!active) {
-            onSelectionChange(null, undefined, isRightClick);
+            callbacksRef.current.onSelectionChange(null, undefined, isRightClick);
             return;
         }
 
@@ -107,7 +112,7 @@ const FabricBoard: React.FC<FabricBoardProps> = ({
             payload.y2 = Math.round(absP2.y);
         }
 
-        onSelectionChange(active.type, payload, isRightClick);
+        callbacksRef.current.onSelectionChange(active.type, payload, isRightClick);
     };
 
     canvas.on('mouse:down', (options: any) => {
@@ -225,7 +230,7 @@ const FabricBoard: React.FC<FabricBoardProps> = ({
                 }
             }
             handleSelection();
-            onCanvasModified?.();
+            callbacksRef.current.onCanvasModified?.();
         }
     });
 

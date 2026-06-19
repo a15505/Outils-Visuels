@@ -141,6 +141,23 @@ export const useAppState = (fabricCanvasRef: React.MutableRefObject<any>) => {
     applySnapshot(next);
   };
 
+  // Vide le canvas Fabric et charge le canvasState de la feuille cible de façon synchrone.
+  // Gérer les opérations canvas directement ici (et non via un useEffect React) élimine
+  // toute dépendance à une fermeture obsolète et garantit l'isolation stricte des feuilles.
+  const clearAndLoadCanvas = (sheet: Sheet | undefined) => {
+    const canvas = fabricCanvasRef.current;
+    if (!canvas) return;
+    canvas.clear();
+    canvas.setBackgroundColor('transparent', () => canvas.renderAll());
+    if (sheet?.canvasState) {
+      canvas.loadFromJSON(sheet.canvasState, () => {
+        canvas.getObjects().forEach((obj: any) => obj.setCoords());
+        canvas.renderAll();
+        updateFabricFonts(globalFont);
+      });
+    }
+  };
+
   const handleAddSheet = () => {
     saveFabricToCurrentSheet();
     saveToHistory();
@@ -154,12 +171,16 @@ export const useAppState = (fabricCanvasRef: React.MutableRefObject<any>) => {
     };
     setSheets(prev => [...prev, newSheet]);
     setActiveSheetId(newId);
+    clearAndLoadCanvas(newSheet); // Vide immédiatement le canvas pour la nouvelle feuille vide
   };
 
   const handleSwitchSheet = (targetId: string) => {
     if (targetId === activeSheetId) return;
     saveFabricToCurrentSheet();
     setActiveSheetId(targetId);
+    // Charger directement le canvas de la feuille cible — sans attendre le useEffect React
+    const targetSheet = sheets.find(s => s.id === targetId);
+    clearAndLoadCanvas(targetSheet);
   };
 
   const handleDeleteSheet = (id: string) => {
@@ -171,6 +192,7 @@ export const useAppState = (fabricCanvasRef: React.MutableRefObject<any>) => {
     if (activeSheetId === id) {
         const newActive = newSheets[Math.max(0, idx - 1)];
         setActiveSheetId(newActive.id);
+        clearAndLoadCanvas(newActive); // Charger directement la nouvelle feuille active
     }
   };
 
@@ -189,6 +211,22 @@ export const useAppState = (fabricCanvasRef: React.MutableRefObject<any>) => {
       id: newId,
       name: `${original.name} (copie)`
     };
+
+    // Régénérer les id Fabric pour éviter les doublons inter-feuilles.
+    // On construit un mapping ancien→nouveau pour mettre à jour aussi les
+    // références fromId/toId des connexions internes à la feuille.
+    if (duplicate.canvasState && Array.isArray((duplicate.canvasState as any).objects)) {
+      const idMap: Record<string, string> = {};
+      (duplicate.canvasState as any).objects.forEach((obj: any) => {
+        if (obj.id) idMap[obj.id] = uuidv4();
+      });
+      (duplicate.canvasState as any).objects = (duplicate.canvasState as any).objects.map((obj: any) => ({
+        ...obj,
+        ...(obj.id     ? { id:     idMap[obj.id]     ?? obj.id     } : {}),
+        ...(obj.fromId ? { fromId: idMap[obj.fromId] ?? obj.fromId } : {}),
+        ...(obj.toId   ? { toId:   idMap[obj.toId]   ?? obj.toId   } : {}),
+      }));
+    }
     const idx = sheets.findIndex(s => s.id === id);
     setSheets(prev => {
       const next = [...prev];
@@ -196,6 +234,7 @@ export const useAppState = (fabricCanvasRef: React.MutableRefObject<any>) => {
       return next;
     });
     setActiveSheetId(newId);
+    clearAndLoadCanvas(duplicate); // Charger directement le canvas de la feuille dupliquée
   };
 
   const handleMoveSheet = (id: string, direction: 'up' | 'down') => {
@@ -268,15 +307,36 @@ export const useAppState = (fabricCanvasRef: React.MutableRefObject<any>) => {
         saveFabricToCurrentSheet();
         saveToHistory();
         const newId = uuidv4();
+
+        // Régénérer les id Fabric du canvasState importé pour garantir
+        // l'isolation du contexte : chaque feuille possède ses propres objets.
+        let importedCanvasState = data.canvasState || null;
+        if (importedCanvasState && Array.isArray((importedCanvasState as any).objects)) {
+          const idMap: Record<string, string> = {};
+          (importedCanvasState as any).objects.forEach((obj: any) => {
+            if (obj.id) idMap[obj.id] = uuidv4();
+          });
+          importedCanvasState = {
+            ...importedCanvasState,
+            objects: (importedCanvasState as any).objects.map((obj: any) => ({
+              ...obj,
+              ...(obj.id     ? { id:     idMap[obj.id]     ?? obj.id     } : {}),
+              ...(obj.fromId ? { fromId: idMap[obj.fromId] ?? obj.fromId } : {}),
+              ...(obj.toId   ? { toId:   idMap[obj.toId]   ?? obj.toId   } : {}),
+            }))
+          };
+        }
+
         const imported: Sheet = {
           cards: data.cards || [],
           labels: data.labels || [],
-          canvasState: data.canvasState || null,
+          canvasState: importedCanvasState,
           id: newId,
           name: data.name || 'Feuille importée'
         };
         setSheets(prev => [...prev, imported]);
         setActiveSheetId(newId);
+        clearAndLoadCanvas(imported); // Charger directement le canvas de la feuille importée
       } catch {
         alert("Erreur lors de la lecture du fichier de feuille.");
       }
