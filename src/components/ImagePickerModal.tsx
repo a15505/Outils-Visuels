@@ -576,7 +576,7 @@ const ImagePickerModal: React.FC<ImagePickerModalProps> = ({
                                                             <p className="card-text small text-truncate fw-bold mb-1">{img.name}</p>
                                                         </div>
                                                     </div>
-                                                    {img.isUserUploaded && (
+                                                    {(img.isUserUploaded || (galleryImages.some(g => g.id === img.id) && !projectImageUrls.includes(img.url))) && (
                                                         <button className="btn btn-danger btn-sm position-absolute top-0 end-0 m-1 p-0 px-1 shadow transition-all" onClick={(e) => { e.stopPropagation(); if (confirm('Supprimer ?')) onDeleteImage(img.id); }} style={{ zIndex: 5 }}><i className="bi bi-x"></i></button>
                                                     )}
                                                     <button 

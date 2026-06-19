@@ -214,11 +214,17 @@ const FabricBoard: React.FC<FabricBoardProps> = ({
                 
                 const line = obj.getObjects().find((o: any) => o.type === 'line' || o.name === 'line');
                 if (line) {
-                    const currentW = Math.abs(line.x2 - line.x1);
-                    const newW = Math.max(10, currentW * scaleX);
-                    line.set({ width: newW, x2: line.x1 + newW });
+                    const currentW = line.width || Math.abs(line.x2 - line.x1) || 10;
+                    const newW = Math.max(10, currentW * Math.abs(scaleX));
+                    line.set({ width: newW });
                     
-                    obj.set({ scaleX: 1, scaleY: 1 });
+                    if ((scaleX < 0) !== obj.flipX) {
+                        const temp = obj.data.startMarker;
+                        obj.data.startMarker = obj.data.endMarker;
+                        obj.data.endMarker = temp;
+                    }
+                    
+                    obj.set({ scaleX: 1, scaleY: 1, flipX: false, flipY: false });
                     
                     updateGroupMarkers(
                         obj,
@@ -237,8 +243,15 @@ const FabricBoard: React.FC<FabricBoardProps> = ({
     if (canvasStateJson) {
         isInternalUpdate.current = true;
         canvas.loadFromJSON(canvasStateJson, () => {
-            // S'assurer que oCoords est calculé sur tous les objets
-            canvas.getObjects().forEach((obj: any) => obj.setCoords());
+            // S'assurer que oCoords est calculé sur tous les objets et nettoyer les traits corrompus
+            canvas.getObjects().forEach((obj: any) => {
+                if (obj.type === 'line' || obj.data?.type === 'line') {
+                    if (obj.scaleY > 1000) obj.scaleY = 1; // Repair lines corrupted by the vertical scale bug
+                    obj.setControlsVisibility({ mt: false, mb: false });
+                    obj.lockScalingY = true;
+                }
+                obj.setCoords();
+            });
             // Recalculate all connector endpoints now that all objects are
             // positioned — this corrects any stale stored coordinates.
             recomputeAllConnectors();

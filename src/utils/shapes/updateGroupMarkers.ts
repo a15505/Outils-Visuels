@@ -27,8 +27,28 @@ export const updateGroupMarkers = (
 
     line.set({ strokeLineCap: 'butt', stroke: color });
 
-    const startX = line.left;
-    const endX = line.left + line.width;
+    // Clean up the line's properties to prevent detachment after group flips
+    const w = line.width || Math.abs(line.x2 - line.x1) || 100;
+    line.set({
+        angle: 0,
+        flipX: false,
+        flipY: false,
+        scaleX: 1,
+        scaleY: 1,
+        originX: 'center',
+        originY: 'center',
+        left: 0,
+        top: 0,
+        x1: -w / 2,
+        y1: 0,
+        x2: w / 2,
+        y2: 0,
+        width: w,
+        height: 0
+    });
+
+    const startX = -w / 2;
+    const endX = w / 2;
 
     const toRemove: any[] = [];
     group.forEachObject((o: any) => {
