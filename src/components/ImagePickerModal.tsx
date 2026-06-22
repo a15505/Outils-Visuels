@@ -106,10 +106,10 @@ const ImagePickerModal: React.FC<ImagePickerModalProps> = ({
         if (projectImageUrls.length > 0) cats.add("Images locales");
         localImages.forEach(img => { if (img.category) cats.add(img.category); });
         galleryImages.forEach(img => { if (img.category) cats.add(img.category); });
-        return Array.from(cats).sort((a,b) => {
-           if(a === "Images locales") return -1;
-           if(b === "Images locales") return 1;
-           return a.localeCompare(b);
+        return Array.from(cats).sort((a, b) => {
+            if (a === "Images locales") return -1;
+            if (b === "Images locales") return 1;
+            return a.localeCompare(b);
         });
     }, [localImages, galleryImages, projectImageUrls]);
 
@@ -121,15 +121,15 @@ const ImagePickerModal: React.FC<ImagePickerModalProps> = ({
         // This ensures they appear in "Toutes" even if not in the official gallery
         const existingUrls = new Set(combinedGallery.map(i => i.url));
         const missingProjectUrls = projectImageUrls.filter(url => !existingUrls.has(url));
-        
+
         const projectImages: GalleryImage[] = missingProjectUrls.map(url => {
             let name = "Image du projet";
             try {
                 const urlObj = new URL(url);
                 if (urlObj.hostname.includes('arasaac')) name = "Picto ARASAAC";
                 else name = url.split('/').pop() || "Image externe";
-            } catch(e) {}
-            
+            } catch (e) { }
+
             return {
                 id: "project-" + url,
                 url,
@@ -265,7 +265,7 @@ const ImagePickerModal: React.FC<ImagePickerModalProps> = ({
             const ctx = canvas.getContext('2d');
             if (!ctx) return;
             ctx.drawImage(img, 0, 0);
-            
+
             canvas.toBlob((blob) => {
                 if (blob) {
                     navigator.clipboard.write([
@@ -557,6 +557,9 @@ const ImagePickerModal: React.FC<ImagePickerModalProps> = ({
                                                     >
                                                         <div className="position-relative" style={{ paddingTop: '100%', backgroundColor: '#f8f9fa', borderRadius: '0.375rem 0.375rem 0 0', overflow: 'hidden' }}>
                                                             <img src={img.thumbnailUrl || img.url} loading="lazy" className="card-img-top position-absolute top-0 start-0 w-100 h-100" alt={img.name} style={{ objectFit: 'contain', padding: '5px' }} />
+                                                            {img.url.includes('arasaac') && (
+                                                                <img src="./picto_arasaac.png" alt="ARASAAC" className="position-absolute bottom-0 end-0 m-1" style={{ width: '24px', opacity: 0.8, pointerEvents: 'none' }} />
+                                                            )}
                                                             {hoveredId === img.id && (
                                                                 <div
                                                                     className="position-absolute top-0 start-0 w-100 h-100 d-flex align-items-center justify-content-center"
@@ -576,11 +579,11 @@ const ImagePickerModal: React.FC<ImagePickerModalProps> = ({
                                                             <p className="card-text small text-truncate fw-bold mb-1">{img.name}</p>
                                                         </div>
                                                     </div>
-                                                    {(img.isUserUploaded || (galleryImages.some(g => g.id === img.id) && !projectImageUrls.includes(img.url))) && (
+                                                    {((img.isUserUploaded || galleryImages.some(g => g.id === img.id)) && !projectImageUrls.includes(img.url)) && (
                                                         <button className="btn btn-danger btn-sm position-absolute top-0 end-0 m-1 p-0 px-1 shadow transition-all" onClick={(e) => { e.stopPropagation(); if (confirm('Supprimer ?')) onDeleteImage(img.id); }} style={{ zIndex: 5 }}><i className="bi bi-x"></i></button>
                                                     )}
-                                                    <button 
-                                                        className="btn btn-light text-secondary border-0 btn-sm position-absolute top-0 start-0 m-1 p-0 px-1 shadow-sm transition-all opacity-75" 
+                                                    <button
+                                                        className="btn btn-light text-secondary border-0 btn-sm position-absolute top-0 start-0 m-1 p-0 px-1 shadow-sm transition-all opacity-75"
                                                         title="Copier l'image"
                                                         style={{ zIndex: 5, fontSize: '0.8rem' }}
                                                         onMouseEnter={(e) => e.currentTarget.classList.remove('opacity-75')}
@@ -641,8 +644,8 @@ const ImagePickerModal: React.FC<ImagePickerModalProps> = ({
                                                         )}
                                                     </div>
                                                     <div className="card-footer bg-light p-2 text-center"><small className="fw-bold text-truncate d-block">{item.keywords?.[0]?.keyword}</small></div>
-                                                    <button 
-                                                        className="btn btn-light text-secondary border-0 btn-sm position-absolute top-0 start-0 m-1 p-0 px-1 shadow-sm transition-all opacity-75" 
+                                                    <button
+                                                        className="btn btn-light text-secondary border-0 btn-sm position-absolute top-0 start-0 m-1 p-0 px-1 shadow-sm transition-all opacity-75"
                                                         title="Copier l'image"
                                                         style={{ zIndex: 5, fontSize: '0.8rem' }}
                                                         onMouseEnter={(e) => e.currentTarget.classList.remove('opacity-75')}
@@ -664,10 +667,10 @@ const ImagePickerModal: React.FC<ImagePickerModalProps> = ({
                                     {/* 1. EDITION REQUETE */}
                                     <div className="col-md-4 border-end d-flex flex-column">
                                         <label className="form-label fw-bold text-primary">1. Édition de la requête</label>
-                                        
+
                                         <label className="form-label small fw-bold mt-2 mb-1">Contexte</label>
                                         <textarea className="form-control mb-2" rows={5} value={aiContext} onChange={(e) => setAiContext(e.target.value)}></textarea>
-                                        
+
                                         <label className="form-label small fw-bold mb-1">Description de l'action</label>
                                         <textarea className="form-control mb-2 flex-grow-1" value={aiActionDesc} onChange={(e) => setAiActionDesc(e.target.value)}></textarea>
                                     </div>

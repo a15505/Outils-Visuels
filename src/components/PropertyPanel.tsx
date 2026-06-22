@@ -258,7 +258,6 @@ const PropertyPanel: React.FC<PropertyPanelProps> = ({ selectedObject, onUpdate,
             >
               <option value="none">Aucune</option>
               <option value="arrow">Flèche</option>
-              <option value="circle">Point rond</option>
             </select>
           </div>
           <InputField onChange={handleInputChange} label="Taille de la pointe" value={localValues.data?.markerSize || 18} prop="markerSize" min={1} />
