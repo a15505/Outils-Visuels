@@ -19,6 +19,7 @@ import { exportToPdf, exportToPng } from './services/exportService';
 import { snapToGrid, getFabricBorderIntersection } from './utils/geometry';
 import { addShapeToCanvas, addImageToCanvas, toggleImageCircularClip, updateGroupMarkers, applyImageFill } from './utils/fabricShapes';
 import { useAppState } from './hooks/useAppState';
+import { relinkGalleryUrls } from './utils/relinkGalleryUrls';
 
 // Propriétés custom Fabric.js à inclure dans clone() — doit correspondre à useAppState.ts
 const FABRIC_CUSTOM_PROPS = ['id', 'data', 'fromId', 'toId', 'isConnection', 'x1', 'y1', 'x2', 'y2'];
@@ -188,7 +189,8 @@ const App: React.FC = () => {
 
   const handleLoad = async (file: File) => {
     try {
-      const loadedData = await loadProject(file);
+      // Rediriger les images de la galerie vers l'activité Moodle courante (anomalie 04)
+      const loadedData = relinkGalleryUrls(await loadProject(file));
 
       const sanitizeCards = (cards: any[]) => (cards || []).map(card => ({
         ...card,
@@ -724,8 +726,8 @@ const App: React.FC = () => {
           const fileName = sheetName ? `${appState.projectTitle} - ${sheetName}` : appState.projectTitle;
           exportToPng('canvas-container', fileName);
         }}
-        paperType={appState.paperType} onPaperChange={(t) => { appState.saveToHistory(); appState.setPaperType(t); }}
-        orientation={appState.orientation} onOrientationChange={(o) => { appState.saveToHistory(); appState.setOrientation(o); }}
+        paperType={appState.paperType} onPaperChange={(t) => { appState.saveToHistory(); appState.saveFabricToCurrentSheet(); appState.setPaperType(t); }}
+        orientation={appState.orientation} onOrientationChange={(o) => { appState.saveToHistory(); appState.saveFabricToCurrentSheet(); appState.setOrientation(o); }}
         viewMode={appState.viewMode} onViewModeChange={appState.setViewMode}
         editSubMode={appState.editSubMode} onEditSubModeChange={appState.setEditSubMode}
         onUndo={appState.handleUndo} onRedo={appState.handleRedo}
@@ -773,6 +775,7 @@ const App: React.FC = () => {
               <FabricBoard
                 paperSettings={appState.paperSettings} viewMode={appState.viewMode}
                 onCanvasReady={(c) => fabricCanvasRef.current = c}
+                canvasStateJson={appState.activeSheet.canvasState}
                 isDrawingMode={isDrawingMode && isWhiteboardActive} brushColor={brushColor} brushWidth={strokeWidth}
                 isSnapping={appState.isSnapping}
                 onSelectionChange={(type, data, isRightClick) => {

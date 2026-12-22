@@ -240,9 +240,14 @@ const FabricBoard: React.FC<FabricBoardProps> = ({
         }
     });
 
+    // Réinitialiser le drapeau : un chargement interrompu sur un ancien canvas
+    // ne doit pas le laisser bloqué à true.
+    isInternalUpdate.current = false;
     if (canvasStateJson) {
         isInternalUpdate.current = true;
         canvas.loadFromJSON(canvasStateJson, () => {
+            // Le canvas a pu être détruit (changement de format) avant la fin du chargement
+            if (fabricRef.current !== canvas) return;
             // S'assurer que oCoords est calculé sur tous les objets et nettoyer les traits corrompus
             canvas.getObjects().forEach((obj: any) => {
                 if (obj.type === 'line' || obj.data?.type === 'line') {

@@ -2,6 +2,7 @@ import React, { useState, useCallback, useRef, useEffect } from 'react';
 import { v4 as uuidv4 } from 'uuid';
 import { AppState, Sheet, PaperSettings, PaperType, Orientation, ViewMode, EditSubMode, FontFamily, CardData, FloatingLabel, LogoSettings, GalleryImage } from '../types';
 import { PAPER_SIZES } from '../constants';
+import { relinkGalleryUrls } from '../utils/relinkGalleryUrls';
 
 // Propriétés custom Fabric.js à inclure dans toJSON() et clone()
 // Sans cette liste, id/data/etc. sont perdus lors de la sauvegarde, du chargement et du undo/redo
@@ -109,13 +110,29 @@ export const useAppState = (fabricCanvasRef: React.MutableRefObject<any>) => {
     if (snapshot.viewMode) setViewMode(snapshot.viewMode);
     if (snapshot.editSubMode) setEditSubMode(snapshot.editSubMode);
 
+    // Si le format du papier change, FabricBoard va détruire le canvas actuel et en
+    // recréer un nouveau, qui chargera lui-même la feuille active (prop canvasStateJson).
+    // Charger dans le canvas actuel serait inutile (il va disparaître) et provoquait
+    // l'erreur « reading 'clearRect' » + un tableau blanc vide à la première ouverture.
+    const targetPaperType = snapshot.paperType || paperType;
+    const targetOrientation = snapshot.orientation || orientation;
+    const basePaper = PAPER_SIZES[targetPaperType];
+    const targetWidth = basePaper ? (targetOrientation === 'landscape' ? basePaper.height : basePaper.width) : paperSettings.width;
+    const targetHeight = basePaper ? (targetOrientation === 'landscape' ? basePaper.width : basePaper.height) : paperSettings.height;
+    const paperWillChange = targetWidth !== paperSettings.width || targetHeight !== paperSettings.height;
+
     const targetSheet = snapshot.sheets.find(s => s.id === snapshot.activeSheetId);
-    if (targetSheet && targetSheet.canvasState) {
-        fabricCanvasRef.current?.loadFromJSON(targetSheet.canvasState, () => {
-            fabricCanvasRef.current?.getObjects().forEach((obj: any) => obj.setCoords());
-            fabricCanvasRef.current?.renderAll();
-            updateFabricFonts(snapshot.globalFont || 'Ubuntu');
+    if (paperWillChange) {
+        isHistoryAction.current = false;
+    } else if (targetSheet && targetSheet.canvasState) {
+        const canvas = fabricCanvasRef.current;
+        if (!canvas) { isHistoryAction.current = false; return; }
+        canvas.loadFromJSON(targetSheet.canvasState, () => {
             isHistoryAction.current = false;
+            if (fabricCanvasRef.current !== canvas) return; // canvas remplacé entre-temps
+            canvas.getObjects().forEach((obj: any) => obj.setCoords());
+            canvas.renderAll();
+            updateFabricFonts(snapshot.globalFont || 'Ubuntu');
         });
     } else {
         fabricCanvasRef.current?.clear();
@@ -276,7 +293,7 @@ export const useAppState = (fabricCanvasRef: React.MutableRefObject<any>) => {
     const reader = new FileReader();
     reader.onload = (e) => {
       try {
-        const data = JSON.parse(e.target?.result as string) as Sheet;
+        const data = relinkGalleryUrls(JSON.parse(e.target?.result as string)) as Sheet;
         if (!data || typeof data !== 'object' || !Array.isArray(data.cards)) {
           alert("Fichier de feuille invalide.");
           return;
