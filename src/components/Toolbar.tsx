@@ -117,7 +117,7 @@ const Toolbar: React.FC<ToolbarProps> = ({
     <>
     <header className="main-header glass-toolbar d-flex align-items-center justify-content-between px-3 shadow-sm" style={{ height: '60px' }}>
         <div className="d-flex align-items-center gap-3">
-            <img src="/logo.png" alt="Logo" style={{ height: '35px' }} onError={(e) => e.currentTarget.style.display = 'none'} />
+            <img src="./logo.png" alt="Logo" style={{ height: '35px' }} onError={(e) => e.currentTarget.style.display = 'none'} />
             
             <div className="d-flex align-items-center bg-light border rounded px-2" style={{ height: '36px', minWidth: '150px' }}>
                 <i className="bi bi-pencil-square text-muted me-2 small"></i>
